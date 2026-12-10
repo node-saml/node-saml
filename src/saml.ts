@@ -498,6 +498,15 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
+    const assertionConsumerServiceIndex = ctorOptions.assertionConsumerServiceIndex;
+    if (
+      assertionConsumerServiceIndex !== undefined &&
+      (!Number.isInteger(assertionConsumerServiceIndex) ||
+        assertionConsumerServiceIndex < 0 ||
+        assertionConsumerServiceIndex > 65535)
+    ) {
+      throw new TypeError("assertionConsumerServiceIndex must be an integer from 0 to 65535");
+    }
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
     if (isValidSamlSigningOptions(ctorOptions)) {
       algorithms.assertDigestAlgorithmChosen(
@@ -673,7 +682,13 @@ class SAML {
       request["samlp:AuthnRequest"]["@ForceAuthn"] = true;
     }
 
-    if (!this.options.disableRequestAcsUrl) {
+    if (this.options.assertionConsumerServiceIndex !== undefined) {
+      // SAML core §3.4.1: the index excludes both the URL and ProtocolBinding.
+      // https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
+      request["samlp:AuthnRequest"]["@AssertionConsumerServiceIndex"] =
+        this.options.assertionConsumerServiceIndex;
+      delete request["samlp:AuthnRequest"]["@ProtocolBinding"];
+    } else if (!this.options.disableRequestAcsUrl) {
       request["samlp:AuthnRequest"]["@AssertionConsumerServiceURL"] = this.options.callbackUrl;
     }
 

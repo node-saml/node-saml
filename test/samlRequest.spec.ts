@@ -529,6 +529,98 @@ describe("SAML request", function () {
     });
   });
 
+  describe("Config with assertionConsumerServiceIndex", function () {
+    const certificate = fs.readFileSync(`${__dirname}/static/acme_tools_com.cert`, "utf-8");
+    const config: SamlConfig = {
+      callbackUrl: "https://sp.example.com/acs",
+      entryPoint: "https://idp.example.com/saml",
+      issuer: "https://sp.example.com",
+      idpCert: FAKE_CERT,
+      privateKey: fs.readFileSync(`${__dirname}/static/acme_tools_com.key`, "utf-8"),
+      signatureAlgorithm: "sha256",
+      digestAlgorithm: "sha256",
+      attributeConsumingServiceIndex: "3",
+    };
+
+    const requests = {
+      "HTTP-Redirect": async (saml: SAML) => {
+        const url = new URL(await saml.getAuthorizeUrlAsync("relay-state", {}));
+        const signature = url.searchParams.get("Signature");
+        const encoded = url.searchParams.get("SAMLRequest");
+        assertRequired(signature);
+        assertRequired(encoded);
+        url.searchParams.delete("Signature");
+        assert.ok(
+          crypto.verify(
+            "RSA-SHA256",
+            Buffer.from(url.searchParams.toString()),
+            certificate,
+            Buffer.from(signature, "base64"),
+          ),
+        );
+        return zlib.inflateRawSync(Buffer.from(encoded, "base64")).toString("utf8");
+      },
+      "HTTP-POST": async (saml: SAML) => {
+        const form = await saml.getAuthorizeFormAsync("relay-state");
+        const encoded = form.match(/<input.*name="SAMLRequest" value="([^"]*)"/)?.[1];
+        assertRequired(encoded);
+        const xml = zlib.inflateRawSync(Buffer.from(encoded, "base64")).toString("utf8");
+        const dom = await parseDomFromString(xml);
+        const verified = getVerifiedXml(xml, dom.documentElement, [certificate]);
+        assertRequired(verified);
+        return verified;
+      },
+    };
+
+    for (const [binding, getRequest] of Object.entries(requests)) {
+      describe(binding, function () {
+        for (const [assertionConsumerServiceIndex, disableRequestAcsUrl] of [
+          [0, false],
+          [65535, true],
+        ] as const) {
+          it(`selects ACS index ${assertionConsumerServiceIndex} without a URL or binding, with disableRequestAcsUrl=${disableRequestAcsUrl}`, async function () {
+            const options = { ...config, assertionConsumerServiceIndex, disableRequestAcsUrl };
+            const doc = await parseStringPromise(await getRequest(new SAML(options)));
+            const attributes = doc["samlp:AuthnRequest"].$;
+            expect(attributes.AssertionConsumerServiceIndex).to.equal(
+              String(assertionConsumerServiceIndex),
+            );
+            expect(attributes).not.to.have.property("AssertionConsumerServiceURL");
+            expect(attributes).not.to.have.property("ProtocolBinding");
+            expect(attributes.AttributeConsumingServiceIndex).to.equal("3");
+          });
+        }
+
+        for (const disableRequestAcsUrl of [false, true]) {
+          it(`keeps the existing request when no ACS index is supplied, with disableRequestAcsUrl=${disableRequestAcsUrl}`, async function () {
+            const saml = new SAML({ ...config, disableRequestAcsUrl });
+            const doc = await parseStringPromise(await getRequest(saml));
+            const attributes = doc["samlp:AuthnRequest"].$;
+            expect(attributes).not.to.have.property("AssertionConsumerServiceIndex");
+            expect(attributes.ProtocolBinding).to.equal(
+              "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST",
+            );
+            if (disableRequestAcsUrl) {
+              expect(attributes).not.to.have.property("AssertionConsumerServiceURL");
+            } else {
+              expect(attributes.AssertionConsumerServiceURL).to.equal(config.callbackUrl);
+            }
+          });
+        }
+      });
+    }
+
+    for (const value of [-1, 65536, 1.5, NaN, Infinity, "1", true, null, {}, []]) {
+      it(`rejects an ACS index of ${String(value)} (${typeof value}) at construction`, function () {
+        const options = { ...config, assertionConsumerServiceIndex: value as unknown as number };
+        expect(() => new SAML(options)).to.throw(
+          TypeError,
+          "assertionConsumerServiceIndex must be an integer from 0 to 65535",
+        );
+      });
+    }
+  });
+
   describe("should throw error when samlAuthnRequestExtensions is not a object", function () {
     const config: SamlConfig = {
       callbackUrl: "http://localhost/saml/consume",
