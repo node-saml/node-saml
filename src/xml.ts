@@ -1,3 +1,5 @@
+/// <reference lib="dom" preserve="true" />
+
 import * as isDomNode from "@xmldom/is-dom-node";
 import * as xmldom from "@xmldom/xmldom";
 import * as util from "util";

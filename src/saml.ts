@@ -1,3 +1,5 @@
+/// <reference lib="dom" preserve="true" />
+
 import * as crypto from "crypto";
 import { ParsedQs } from "qs";
 import * as querystring from "querystring";
