@@ -487,12 +487,22 @@ document is rejected.
 | `passive`                        | `false`                                                                 | Ask the IdP not to take visible control of the user interface. See the `NoPassive` case in [Validate the response](#validate-the-response).                                                                         |
 | `providerName`                   | —                                                                       | Human-readable name of the requester, for the presenter's user agent or the IdP.                                                                                                                                    |
 | `attributeConsumingServiceIndex` | —                                                                       | Tells the IdP which attribute set to attach to the response ([background](http://blog.aniljohn.com/2014/01/data-minimization-front-channel-saml-attribute-requests.html)).                                          |
-| `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request.                                                                                                                                                   |
+| `assertionConsumerServiceIndex`  | —                                                                       | Select a pre-registered ACS endpoint by index; see below.                                                                                                                                                           |
+| `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request. Does not suppress `assertionConsumerServiceIndex`.                                                                                                |
 | `skipRequestCompression`         | `false`                                                                 | Send the request uncompressed instead of DEFLATE-compressed.                                                                                                                                                        |
 | `authnRequestBinding`            | `"HTTP-Redirect"`                                                       | Recorded on the instance for consumers such as `passport-saml` to act on. Within this library the binding follows from the method you call — `getAuthorizeUrlAsync` for Redirect, `getAuthorizeFormAsync` for POST. |
 | `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request.                                                                                                                                                                   |
 | `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only.                                                                                                                                                                  |
 | `scoping`                        | —                                                                       | `Scoping` element contents; see below.                                                                                                                                                                              |
+
+Set `assertionConsumerServiceIndex` to a number from `0` to `65535` to select an ACS endpoint
+already registered with the IdP. Non-integers and values outside that range throw a `TypeError`
+at construction. Following [SAML core §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=49),
+this emits `AssertionConsumerServiceIndex` instead of both `AssertionConsumerServiceURL` and
+`ProtocolBinding`, regardless of `disableRequestAcsUrl`. Omitting the option preserves the existing
+request format. It is independent of `attributeConsumingServiceIndex`, which selects attributes.
+`callbackUrl` remains required and should match the registered endpoint; this option does not
+change the generated metadata's ACS endpoint or its index of `1`.
 
 `scoping` implements [SAML core §3.4.1.2, `<Scoping>`](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf):
 
