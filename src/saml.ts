@@ -506,7 +506,9 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
-    assertBooleanIfPresent(ctorOptions.allowUnsignedRedirectLogout);
+    // Read once, so that the value stored below is the one checked here.
+    const { allowUnsignedRedirectLogout } = ctorOptions;
+    assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
     if (isValidSamlSigningOptions(ctorOptions)) {
       algorithms.assertDigestAlgorithmChosen(
@@ -551,7 +553,7 @@ class SAML {
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
       // Explicit, because the spread above drops a getter that the config inherits from its class.
-      allowUnsignedRedirectLogout: ctorOptions.allowUnsignedRedirectLogout,
+      allowUnsignedRedirectLogout,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",

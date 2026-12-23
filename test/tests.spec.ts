@@ -4272,6 +4272,22 @@ describe("node-saml /", function () {
           });
         });
 
+        it("rejects a message that is not signed when a getter returns false only the first time", async function () {
+          const values = [false];
+          const saml = new SAML({
+            callbackUrl: "http://localhost/saml/consume",
+            idpCert: fs.readFileSync(__dirname + "/static/cert.pem", "utf-8"),
+            issuer: "onesaml_login",
+            get allowUnsignedRedirectLogout() {
+              return values.shift();
+            },
+          });
+
+          await assert.rejects(saml.validateRedirectAsync(firstValues(mallory), mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
         it("accepts a signed message when allowUnsignedRedirectLogout is false", async function () {
           const saml = newSaml({ allowUnsignedRedirectLogout: false });
 
