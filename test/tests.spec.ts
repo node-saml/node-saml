@@ -4256,6 +4256,22 @@ describe("node-saml /", function () {
           });
         });
 
+        it("rejects a message that is not signed when a getter on the config's class returns false", async function () {
+          class Config {
+            callbackUrl = "http://localhost/saml/consume";
+            idpCert = fs.readFileSync(__dirname + "/static/cert.pem", "utf-8");
+            issuer = "onesaml_login";
+            get allowUnsignedRedirectLogout() {
+              return false;
+            }
+          }
+          const saml = new SAML(new Config());
+
+          await assert.rejects(saml.validateRedirectAsync(firstValues(mallory), mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
         it("accepts a signed message when allowUnsignedRedirectLogout is false", async function () {
           const saml = newSaml({ allowUnsignedRedirectLogout: false });
 
