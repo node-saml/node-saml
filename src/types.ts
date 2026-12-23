@@ -337,13 +337,14 @@ export interface SamlOptions extends Partial<SamlSigningOptions>, MandatorySamlO
 
   // Logout
   /**
-   * Accept a `LogoutRequest` or `LogoutResponse` with no signature in
-   * `validateRedirectAsync(originalQuery)`, with none of its contents authenticated. For an
-   * identity provider that does not sign them yet, as the Single Logout profile requires it to.
+   * Whether `validateRedirectAsync` accepts a `LogoutRequest` or `LogoutResponse` with no
+   * signature, with none of its contents authenticated. `true` is for an identity provider that
+   * does not sign them yet, as the Single Logout profile requires it to. `false` rejects them.
+   * When not set, `validateRedirectAsync(originalQuery)` rejects them and the deprecated
+   * `validateRedirectAsync(container, originalQuery)` accepts them.
    * Removed in the next major version, which rejects an unsigned logout message on every path.
-   * @default false
    */
-  allowUnsignedRedirectLogout: boolean;
+  allowUnsignedRedirectLogout?: boolean;
   logoutUrl: string;
   additionalLogoutParams: Record<string, string>;
   logoutCallbackUrl?: string;

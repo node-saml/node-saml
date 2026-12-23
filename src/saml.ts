@@ -407,7 +407,7 @@ function readRedirectParametersBeside(
 function resolveRedirectArguments(
   originalQueryOrContainer: string | ParsedQs,
   legacyOriginalQuery: string | undefined,
-  allowUnsigned: boolean,
+  allowUnsigned: boolean | undefined,
 ): { container: ParsedQs; originalQuery: string; parameters: RedirectParameters; legacy: boolean } {
   if (typeof originalQueryOrContainer === "string") {
     const parameters = readRedirectParameters(originalQueryOrContainer);
@@ -416,7 +416,7 @@ function resolveRedirectArguments(
     // over this binding takes a signature. So an unsigned one is accepted only when the caller
     // asks for it. Checked here and not in `hasValidSignatureForRedirect`, which an override can
     // replace. https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
-    if (!signed && !allowUnsigned) {
+    if (!signed && allowUnsigned !== true) {
       throw new Error("The query string has no Signature parameter");
     }
     // An override of `hasValidSignatureForRedirect` is still handed a parse to read.
@@ -435,10 +435,15 @@ function resolveRedirectArguments(
   debugLog(
     "validateRedirectAsync was called with a parsed query object. That argument is removed in the next major version; call validateRedirectAsync(originalQuery) and use the relayState it returns in place of your own parse.",
   );
+  const parameters = readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery);
+  // This form has always accepted an unsigned message, so only an explicit choice rejects one.
+  if (!parameters.signed && allowUnsigned === false) {
+    throw new Error("The query string has no Signature parameter");
+  }
   return {
     container: originalQueryOrContainer,
     originalQuery: legacyOriginalQuery,
-    parameters: readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery),
+    parameters,
     legacy: true,
   };
 }
@@ -545,7 +550,6 @@ class SAML {
         new InMemoryCacheProvider({
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
-      allowUnsignedRedirectLogout: ctorOptions.allowUnsignedRedirectLogout ?? false,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",

@@ -4246,6 +4246,35 @@ describe("node-saml /", function () {
         const validate = (container: querystring.ParsedUrlQuery, originalQuery: string) =>
           newSaml().validateRedirectAsync(container, originalQuery);
 
+        // The next major version removes allowUnsignedRedirectLogout, and these tests with it.
+        // https://github.com/node-saml/node-saml/issues/419
+        it("rejects a message that is not signed when allowUnsignedRedirectLogout is false", async function () {
+          const saml = newSaml({ allowUnsignedRedirectLogout: false });
+
+          await assert.rejects(saml.validateRedirectAsync(firstValues(mallory), mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
+        it("accepts a signed message when allowUnsignedRedirectLogout is false", async function () {
+          const saml = newSaml({ allowUnsignedRedirectLogout: false });
+
+          const { profile } = await saml.validateRedirectAsync(
+            firstValues(signedForAlice),
+            signedForAlice,
+          );
+          expect(profile?.nameID).to.equal("alice");
+        });
+
+        for (const allowUnsignedRedirectLogout of [undefined, true]) {
+          it(`accepts a message that is not signed when allowUnsignedRedirectLogout is ${allowUnsignedRedirectLogout}`, async function () {
+            const saml = newSaml({ allowUnsignedRedirectLogout });
+
+            const { profile } = await saml.validateRedirectAsync(firstValues(mallory), mallory);
+            expect(profile?.nameID).to.equal("mallory");
+          });
+        }
+
         it("returns only the profile and loggedOut, as it did", async function () {
           const query = sign(alice, param("RelayState", "/home"), sigAlg);
 

@@ -376,11 +376,11 @@ of the five parameters in bracket notation, such as `RelayState[]` or `[RelaySta
 query string by other rules: one that also splits on `;` reads `x=1;RelayState=...` as a
 `RelayState`.
 
-The deprecated form also accepts a message with no `Signature` parameter, whatever
-`allowUnsignedRedirectLogout` says, and reads it from the parsed object, so it skips the checks the
+Unless you set `allowUnsignedRedirectLogout: false`, the deprecated form also accepts a message with
+no `Signature` parameter. It reads that message from the parsed object, so it skips the checks the
 query-string form makes for a repeated parameter or for both a `SAMLRequest` and a `SAMLResponse`.
-If your IdP still sends unsigned logout messages when you move to the query string alone, set
-`allowUnsignedRedirectLogout: true` to go on accepting them.
+Set the option to `false` if your IdP signs its logout messages. If it doesn't yet, set it to `true`
+when you move to the query string alone, to go on accepting them.
 
 On the POST binding the profile is built only from the bytes that signature covers. The signature
 has to envelope the message the way
@@ -554,12 +554,12 @@ See [InResponseTo validation](#inresponseto-validation) below for what this prot
 
 ### Logout
 
-| Option                        | Default      | Description                                                                                                                                                                                    |
-| ----------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                            |
-| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only.                                                                                                                                                |
-| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                              |
-| `allowUnsignedRedirectLogout` | `false`      | Accept an unsigned `LogoutRequest` or `LogoutResponse` in `validateRedirectAsync(originalQuery)`, unauthenticated. Removed in the next major version. See [Single logout](#single-logout-slo). |
+| Option                        | Default      | Description                                                                                                                                                                                                                                                                                     |
+| ----------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                             |
+| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only.                                                                                                                                                                                                                                                 |
+| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                               |
+| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding, unauthenticated. When not set, `validateRedirectAsync(originalQuery)` rejects one and the deprecated form accepts one. Removed in the next major version. See [Single logout](#single-logout-slo). |
 
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then
