@@ -16,3 +16,9 @@ Keep it brief, with one vulnerability per report, and include:
 - what an attacker gains, and what they need to have first, such as a validly signed message
 
 Remove private keys and personal data.
+
+## Denial of service
+
+Report it privately only if one small request, without a valid signature, can crash or hang the
+server. Open a normal issue for anything else that is slow or uses too much memory. Limiting request
+size and rate is up to the application.
