@@ -3,35 +3,17 @@
 How we maintain this project, for any agent or person changing it. `README.md` documents how to
 use the library.
 
-The first part is about this repository. The second is the same, word for word, in node-saml,
-passport-saml, and xml-crypto; a change to it goes to all three.
-
-# This repository
-
 `@node-saml/node-saml` implements SAML 2.0 for Node.js and is the engine underneath
 `@node-saml/passport-saml`. It decides whether an incoming SAML message is trustworthy, so a bug
 here becomes an authentication bypass in every application downstream.
 
-- **Trust only the bytes that were signed.** Verification returns the verified content or nothing,
-  and only that content is processed. Never verify a signature and then read the original document:
-  an attacker controls the difference. This is the most important rule here.
-- **Decrypted is not trusted.** Decrypted content still has to have its signature verified.
-- **Every check on a message is a security check**, including its issuer, audience, timestamps, and
-  `InResponseTo`.
-- **Keep passport-saml able to follow.** Before deprecating or replacing an API, make sure
-  passport-saml can move to the replacement in a minor.
-- **Never edit or reformat a signed fixture in `test/static/`.** Its signature covers the exact
-  bytes. Generate a new one instead, and keep the directory in `.prettierignore`.
-
-# Every repository
-
 ## Goals
 
-People choose these libraries because they want something secure. Treat every change as
+People choose this library because they want something secure. Treat every change as
 security-relevant. When goals conflict, this is the order:
 
 1. **Secure.** The easy way to use the library is the secure way.
-2. **Spec-compliant.** Behavior follows the specifications, and the change cites them.
+2. **Spec-compliant.** Behavior follows the SAML specifications, and the change cites them.
 3. **Compatible, as semver defines it.** We are willing to break callers to remove a footgun, but
    only in a major. A minor or patch never breaks them.
 
@@ -62,6 +44,12 @@ security-relevant. When goals conflict, this is the order:
 
 ## Security
 
+- **Trust only the bytes that were signed.** Verification returns the verified content or nothing,
+  and only that content is processed. Never verify a signature and then read the original document:
+  an attacker controls the difference. This is the most important rule here.
+- **Decrypted is not trusted.** Decrypted content still has to have its signature verified.
+- **Every check on a message is a security check**, including its issuer, audience, timestamps, and
+  `InResponseTo`.
 - **Fail closed.** Never make a check more permissive to get a test green or to ease a migration. If
   input you believe is legitimate is rejected, establish whether the check is wrong.
 - **Reject ambiguity rather than resolving it.** When input admits two readings, refuse it. Don't
@@ -99,7 +87,7 @@ of them, and development tooling on every version CI runs.
 
 Removing a deprecated API is part of the work, not a someday:
 
-1. Make sure callers can move to the replacement within the current major.
+1. Make sure callers, passport-saml included, can move to the replacement within the current major.
 2. Mark the old API `@deprecated`, naming the replacement and the reason in one line.
 3. Show the migration in `README.md`, in code.
 4. Keep it working and tested until the next major, then remove it.
@@ -114,6 +102,8 @@ trustworthy. Add one whenever a change alters any of these.
 - For a bug fix, watch the regression test fail _for the reported reason_ before applying the fix. A
   test that fails for another reason proves nothing.
 - Assert the specific rejection, not just that something was rejected.
+- Never edit or reformat a signed fixture in `test/static/`. Its signature covers the exact bytes.
+  Generate a new one instead, and keep the directory in `.prettierignore`.
 - Don't share mutable state between tests. They run in random order.
 - Don't write tests to raise coverage or to check deprecation warnings. Uncovered code is either
   inadequately tested behavior or unnecessary; find out which.
@@ -129,7 +119,7 @@ don't need prose that goes stale.
   obvious way. Keep it to a line or two, next to the code it is about.
 - Comment on a hazard only when a test can't practically catch it.
 - Don't narrate history. That belongs in the commit message and the pull request.
-- Cite a specification where the code implements it, by section and URL; don't quote it. Link an
+- Cite the SAML specification where the code implements it, by section and URL; don't quote it. Link an
   issue only for an edge case that someone might otherwise "fix".
 - In tests, the `it()` name is usually the whole comment.
 - `/** */` is for exported API, and documents its contract: parameters, results, what throws, and
