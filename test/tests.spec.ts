@@ -4183,8 +4183,6 @@ describe("node-saml /", function () {
           });
         });
 
-        // The next major version removes allowUnsignedRedirectLogout, and these tests with it.
-        // https://github.com/node-saml/node-saml/issues/419
         it("rejects a message that is not signed when allowUnsignedRedirectLogout is false", async function () {
           const saml = newSaml({ allowUnsignedRedirectLogout: false });
 
@@ -4260,8 +4258,6 @@ describe("node-saml /", function () {
         const validate = (container: querystring.ParsedUrlQuery, originalQuery: string) =>
           newSaml().validateRedirectAsync(container, originalQuery);
 
-        // The next major version removes allowUnsignedRedirectLogout, and these tests with it.
-        // https://github.com/node-saml/node-saml/issues/419
         it("rejects a message that is not signed when allowUnsignedRedirectLogout is false", async function () {
           const saml = newSaml({ allowUnsignedRedirectLogout: false });
 

@@ -412,10 +412,8 @@ function resolveRedirectArguments(
   if (typeof originalQueryOrContainer === "string") {
     const parameters = readRedirectParameters(originalQueryOrContainer);
     const { samlMessageType, samlMessage, relayState, signed } = parameters;
-    // SAML profiles 4.4.4.1 and 4.4.4.2: the sender of a logout message authenticates it, which
-    // over this binding takes a signature. So an unsigned one is accepted only when the caller
-    // asks for it. Checked here and not in `hasValidSignatureForRedirect`, which an override can
-    // replace. https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
+    // SAML profiles 4.4.4: https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
+    // Not in `hasValidSignatureForRedirect`, which an override can replace.
     if (!signed && allowUnsigned !== true) {
       throw new Error("The query string has no Signature parameter");
     }
@@ -436,7 +434,6 @@ function resolveRedirectArguments(
     "validateRedirectAsync was called with a parsed query object. That argument is removed in the next major version; call validateRedirectAsync(originalQuery) and use the relayState it returns in place of your own parse.",
   );
   const parameters = readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery);
-  // This form has always accepted an unsigned message, so only an explicit choice rejects one.
   if (!parameters.signed && allowUnsigned === false) {
     throw new Error("The query string has no Signature parameter");
   }
@@ -506,7 +503,6 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
-    // The value checked here is the one stored below, even if a getter returns another one later.
     const { allowUnsignedRedirectLogout } = ctorOptions;
     assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
@@ -552,7 +548,6 @@ class SAML {
         new InMemoryCacheProvider({
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
-      // Explicit, because the spread above drops a getter that the config inherits from its class.
       allowUnsignedRedirectLogout,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
