@@ -3,9 +3,8 @@
 How we maintain this project, for any agent or person changing it. `README.md` documents how to
 use the library.
 
-`@node-saml/node-saml` implements SAML 2.0 for Node.js and is the engine underneath
-`@node-saml/passport-saml`. It decides whether an incoming SAML message is trustworthy, so a bug
-here becomes an authentication bypass in every application downstream.
+`@node-saml/node-saml` implements SAML 2.0 for Node.js. It decides whether an incoming SAML message
+is trustworthy, so a bug here becomes an authentication bypass in every application that uses it.
 
 ## Goals
 
@@ -87,7 +86,7 @@ of them, and development tooling on every version CI runs.
 
 Removing a deprecated API is part of the work, not a someday:
 
-1. Make sure callers, passport-saml included, can move to the replacement within the current major.
+1. Make sure callers can move to the replacement within the current major.
 2. Mark the old API `@deprecated`, naming the replacement and the reason in one line.
 3. Show the migration in `README.md`, in code.
 4. Keep it working and tested until the next major, then remove it.
