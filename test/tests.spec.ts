@@ -4185,6 +4185,14 @@ describe("node-saml /", function () {
 
         // The next major version removes allowUnsignedRedirectLogout, and these tests with it.
         // https://github.com/node-saml/node-saml/issues/419
+        it("rejects a message that is not signed when allowUnsignedRedirectLogout is false", async function () {
+          const saml = newSaml({ allowUnsignedRedirectLogout: false });
+
+          await assert.rejects(saml.validateRedirectAsync(mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
         describe("under allowUnsignedRedirectLogout", function () {
           const validateAllowingUnsigned = (originalQuery: string) =>
             newSaml({ allowUnsignedRedirectLogout: true }).validateRedirectAsync(originalQuery);
@@ -4211,6 +4219,12 @@ describe("node-saml /", function () {
                 validateAllowingUnsigned(`${mallory}&${sigAlg}&${emptySignature}`),
                 { message: "Invalid query signature" },
               );
+            });
+
+            it(`still rejects one that comes with ${emptySignature} and no SigAlg`, async function () {
+              await assert.rejects(validateAllowingUnsigned(`${mallory}&${emptySignature}`), {
+                message: "The query string has a Signature parameter but no SigAlg parameter",
+              });
             });
           }
 

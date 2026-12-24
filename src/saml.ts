@@ -506,7 +506,7 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
-    // Read once, so that the value stored below is the one checked here.
+    // The value checked here is the one stored below, even if a getter returns another one later.
     const { allowUnsignedRedirectLogout } = ctorOptions;
     assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
@@ -1504,7 +1504,7 @@ class SAML {
    *
    * Call it with the raw query string of the request: still URL-encoded, without the leading `?`.
    * The message, its `RelayState` and its signature are all read from that string, and the
-   * message has to be signed. Under `allowUnsignedRedirectLogout`, one with no `Signature`
+   * message has to be signed. Under `allowUnsignedRedirectLogout: true`, one with no `Signature`
    * parameter is accepted with its contents unverified, and logs a warning under
    * `NODE_DEBUG=node-saml`.
    *
