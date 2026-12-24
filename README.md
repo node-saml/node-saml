@@ -1217,7 +1217,7 @@ what a review looks for. For questions rather than bugs, start in
 [Discussions](https://github.com/node-saml/node-saml/discussions).
 
 When a change follows the SAML specification, link the relevant part. Start from the
-[OASIS SAML 2.0 standards](https://www.oasis-open.org/standards#samlv2.0).
+[OASIS SAML 2.0 standards](https://www.oasis-open.org/standard/saml/).
 
 ## Changelog
 
