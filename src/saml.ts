@@ -1146,15 +1146,11 @@ class SAML {
     options: AuthOptions,
     success: boolean,
   ): Promise<string> {
-    const response = this._generateLogoutResponse(samlLogoutRequest, success);
     const operation = "logout";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      null,
-      response,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const response = this._generateLogoutResponse(samlLogoutRequest, success);
+    return await this._requestToUrlAsync(null, response, operation, additionalParameters);
   }
 
   /**

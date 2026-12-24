@@ -471,10 +471,10 @@ describe("saml.ts", function () {
             },
           });
 
-          await assert.rejects(
-            outgoing[method]({ additionalParams: { SAMLRequest: "forged" } }),
-            TypeError,
-          );
+          await assert.rejects(outgoing[method]({ additionalParams: { SAMLRequest: "forged" } }), {
+            name: "TypeError",
+            message: "additionalParams cannot set SAMLRequest, which node-saml sets itself",
+          });
           expect(saved).to.be.empty;
         });
       }
