@@ -11,7 +11,8 @@ Is it a vulnerability? Don't post it here. Report it privately:
 https://github.com/node-saml/node-saml/security/advisories/new
 
 Give the facts, briefly. Leave out background, guesses, and anything you haven't confirmed.
-Remove private keys and personal data from what you paste.
+Don't paste private keys, personal data, or a real user's SAML message, which could be used to log in
+as them. Use a test account and test keys.
 -->
 
 ## What happens
@@ -24,7 +25,7 @@ Remove private keys and personal data from what you paste.
 
 ## How to reproduce
 
-<!-- The smallest code, options, and SAML message that show it. A failing test is best. -->
+<!-- The smallest code, options, and test SAML message that show it. A failing test is best. -->
 
 ## Versions
 
