@@ -505,8 +505,7 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
-    const { allowUnsignedRedirectLogout } = ctorOptions;
-    assertBooleanIfPresent(allowUnsignedRedirectLogout);
+    assertBooleanIfPresent(ctorOptions.allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
     if (isValidSamlSigningOptions(ctorOptions)) {
       algorithms.assertDigestAlgorithmChosen(
@@ -550,7 +549,6 @@ class SAML {
         new InMemoryCacheProvider({
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
-      allowUnsignedRedirectLogout,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",

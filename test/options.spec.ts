@@ -16,7 +16,6 @@ const mandatory: SamlConfig = {
   idpCert: cert,
 };
 
-// Typed so that a new option does not compile until it is added here. No value is the default.
 const values: { [Name in keyof Required<SamlOptions>]: SamlOptions[Name] } = {
   callbackUrl: "https://sp.example.com/other-callback",
   issuer: "other-sp",
@@ -50,6 +49,7 @@ const values: { [Name in keyof Required<SamlOptions>]: SamlOptions[Name] } = {
   validateInResponseTo: ValidateInResponseTo.always,
   requestIdExpirationPeriodMs: 1,
   cacheProvider: new InMemoryCacheProvider(),
+  allowUnsignedRedirectLogout: true,
   logoutUrl: "https://idp.example.com/slo",
   additionalLogoutParams: { c: "3" },
   logoutCallbackUrl: "https://sp.example.com/slo",

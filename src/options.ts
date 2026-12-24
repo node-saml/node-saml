@@ -1,6 +1,5 @@
 import { SamlConfig, SamlOptions } from "./types";
 
-// A record and not an array, so that a new option does not compile until it is added here.
 const optionNames: Record<keyof SamlOptions, true> = {
   callbackUrl: true,
   issuer: true,
@@ -34,6 +33,7 @@ const optionNames: Record<keyof SamlOptions, true> = {
   validateInResponseTo: true,
   requestIdExpirationPeriodMs: true,
   cacheProvider: true,
+  allowUnsignedRedirectLogout: true,
   logoutUrl: true,
   additionalLogoutParams: true,
   logoutCallbackUrl: true,
@@ -50,8 +50,6 @@ const optionNames: Record<keyof SamlOptions, true> = {
   xmlSignatureTransforms: true,
 };
 
-// Object spread alone drops what the config inherits, such as a getter defined by its class. Each
-// option is read once, so that the value checked is the value used.
 export function readOptions(ctorOptions: SamlConfig): SamlConfig {
   const options = { ...ctorOptions };
   for (const name of Object.keys(optionNames) as (keyof SamlOptions)[]) {
