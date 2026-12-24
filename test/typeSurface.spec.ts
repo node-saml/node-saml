@@ -183,6 +183,43 @@ describe("published type surface", function () {
     expect(errors).to.equal("");
   });
 
+  it("accepts a SamlOptions literal written before allowUnsignedRedirectLogout", function () {
+    const errors = typeCheck(`
+      import { InMemoryCacheProvider, SamlOptions, ValidateInResponseTo } from ${packageEntry};
+
+      export const options: SamlOptions = {
+        callbackUrl: "https://sp.example.com/callback",
+        issuer: "sp",
+        idpCert: "cert",
+        additionalParams: {},
+        additionalAuthorizeParams: {},
+        identifierFormat: null,
+        allowCreate: true,
+        acceptedClockSkewMs: 0,
+        disableRequestedAuthnContext: false,
+        authnContext: [],
+        forceAuthn: false,
+        skipRequestCompression: false,
+        racComparison: "exact",
+        passive: false,
+        audience: "sp",
+        wantAssertionsSigned: true,
+        wantAuthnResponseSigned: true,
+        maxAssertionAgeMs: 0,
+        generateUniqueId: () => "_id",
+        signMetadata: false,
+        validateInResponseTo: ValidateInResponseTo.always,
+        requestIdExpirationPeriodMs: 28800000,
+        cacheProvider: new InMemoryCacheProvider(),
+        logoutUrl: "https://idp.example.com/slo",
+        additionalLogoutParams: {},
+        disableRequestAcsUrl: false,
+      };
+    `);
+
+    expect(errors).to.equal("");
+  });
+
   it("accepts a cache provider with consumeAsync in a SamlConfig literal", function () {
     const errors = typeCheck(`
       import { SAML } from ${packageEntry};
