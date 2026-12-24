@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-Security fixes are released for the latest major version only.
+We fix only the latest major version. If you need a fix in an older one, open a pull request that
+backports it.
 
 ## Reporting a vulnerability
 
