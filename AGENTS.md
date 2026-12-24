@@ -14,7 +14,7 @@ security-relevant. When goals conflict, this is the order:
 1. **Secure.** The easy way to use the library is the secure way.
 2. **Spec-compliant.** Behavior follows the SAML specifications, and the change cites them.
 3. **Compatible, as semver defines it.** We are willing to break callers to remove a footgun, but
-   only in a major. A minor or patch never breaks them.
+   only in a major. Rejecting input that was accepted only because of a bug is a fix, not a break.
 
 ## This file
 
