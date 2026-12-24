@@ -20,7 +20,7 @@ files, a list of the tests, how you found the problem.
 
 ## SAML specification
 
-<!-- The document, section, and link that this follows. Start from https://www.oasis-open.org/standards#samlv2.0 -->
+<!-- The document, section, and link that this follows. Start from https://www.oasis-open.org/standard/saml/ -->
 
 ## Checklist
 

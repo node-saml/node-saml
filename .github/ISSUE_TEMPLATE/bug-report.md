@@ -21,7 +21,7 @@ as them. Use a test account and test keys.
 
 ## What should happen
 
-<!-- One sentence. If the SAML specification requires it, give the document, section, and link. Start from https://www.oasis-open.org/standards#samlv2.0 -->
+<!-- One sentence. If the SAML specification requires it, give the document, section, and link. Start from https://www.oasis-open.org/standard/saml/ -->
 
 ## How to reproduce
 

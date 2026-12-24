@@ -18,4 +18,4 @@ assignees: ""
 
 ## SAML specification
 
-<!-- The document, section, and link that describe it, or "not covered". Start from https://www.oasis-open.org/standards#samlv2.0 -->
+<!-- The document, section, and link that describe it, or "not covered". Start from https://www.oasis-open.org/standard/saml/ -->
