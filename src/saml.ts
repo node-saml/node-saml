@@ -15,6 +15,7 @@ import {
   buildServiceProviderMetadata,
   warnIfContactOrOrganizationInvalid,
 } from "./metadata";
+import { readOptions } from "./options";
 import { signAuthnRequestPost } from "./saml-post-signing";
 import {
   AudienceRestrictionXML,
@@ -482,6 +483,7 @@ class SAML {
     if (!ctorOptions) {
       throw new TypeError("SamlOptions required on construction");
     }
+    ctorOptions = readOptions(ctorOptions);
 
     assertRequired(ctorOptions.callbackUrl, "callbackUrl is required");
     assertRequired(ctorOptions.issuer, "issuer is required");
