@@ -50,11 +50,8 @@ const optionNames: Record<keyof SamlOptions, true> = {
   xmlSignatureTransforms: true,
 };
 
-/**
- * Copies a configuration, reading each option once, so that the value that is checked is the value
- * that is used. Object spread alone drops what the configuration inherits, such as a getter
- * defined by its class.
- */
+// Object spread alone drops what the config inherits, such as a getter defined by its class. Each
+// option is read once, so that the value checked is the value used.
 export function readOptions(ctorOptions: SamlConfig): SamlConfig {
   const options = { ...ctorOptions };
   for (const name of Object.keys(optionNames) as (keyof SamlOptions)[]) {
