@@ -961,6 +961,10 @@ class SAML {
     operation: "authorize" | "logout",
     overrideParams?: querystring.ParsedUrlQuery,
   ): querystring.ParsedUrlQuery {
+    const operationOption =
+      operation === "logout" ? "additionalLogoutParams" : "additionalAuthorizeParams";
+    assertNoReservedParameterNames(this.options.additionalParams, "additionalParams");
+    assertNoReservedParameterNames(this.options[operationOption], operationOption);
     assertNoReservedParameterNames(overrideParams, "additionalParams");
     const additionalParams: querystring.ParsedUrlQuery = {};
 
@@ -971,9 +975,7 @@ class SAML {
     return Object.assign(
       additionalParams,
       this.options.additionalParams,
-      operation === "logout"
-        ? this.options.additionalLogoutParams
-        : this.options.additionalAuthorizeParams,
+      this.options[operationOption],
       overrideParams ?? {},
     );
   }
@@ -991,15 +993,11 @@ class SAML {
     legacyOptions?: AuthOptions,
   ): Promise<string> {
     const options = resolveAuthOptions(hostOrOptions, legacyOptions, "getAuthorizeUrlAsync");
-    const request = await this.generateAuthorizeRequestAsync(this.options.passive, false);
     const operation = "authorize";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      request,
-      null,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const request = await this.generateAuthorizeRequestAsync(this.options.passive, false);
+    return await this._requestToUrlAsync(request, null, operation, additionalParameters);
   }
 
   /**
@@ -1017,6 +1015,10 @@ class SAML {
     const options = resolveAuthOptions(hostOrOptions, legacyOptions, "getAuthorizeMessageAsync");
     assertRequired(this.options.entryPoint, "entryPoint is required");
 
+    const operation = "authorize";
+    const overrideParams = options ? options.additionalParams || {} : {};
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+
     const request = await this.generateAuthorizeRequestAsync(this.options.passive, true);
     let buffer: Buffer;
     if (this.options.skipRequestCompression) {
@@ -1025,9 +1027,6 @@ class SAML {
       buffer = await deflateRawAsync(request);
     }
 
-    const operation = "authorize";
-    const overrideParams = options ? options.additionalParams || {} : {};
-    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
     const samlMessage: querystring.ParsedUrlQueryInput = { SAMLRequest: buffer.toString("base64") };
 
     Object.keys(additionalParameters).forEach((k) => {
@@ -1122,15 +1121,11 @@ class SAML {
     RelayState: string,
     options: AuthOptions,
   ): Promise<string> {
-    const request = await this._generateLogoutRequest(user);
     const operation = "logout";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      request,
-      null,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const request = await this._generateLogoutRequest(user);
+    return await this._requestToUrlAsync(request, null, operation, additionalParameters);
   }
 
   getLogoutResponseUrl(

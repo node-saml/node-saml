@@ -5,7 +5,7 @@ import { URL } from "url";
 import { expect } from "chai";
 import * as assert from "assert";
 import { SAML } from "../src/saml";
-import { AuthOptions, IdpCertCallback } from "../src/types";
+import { AuthOptions, IdpCertCallback, ValidateInResponseTo } from "../src/types";
 import { assertRequired } from "../src/utility";
 import { FAKE_CERT, RequestWithUser, TEST_CERT_MULTILINE } from "./types";
 import * as xml from "../src/xml";
@@ -428,6 +428,54 @@ describe("saml.ts", function () {
               message: `additionalParams cannot set ${name}, which node-saml sets itself`,
             });
           }
+        });
+      }
+
+      const configured = {
+        additionalParams: outgoing.getAuthorizeUrlAsync,
+        additionalAuthorizeParams: outgoing.getAuthorizeUrlAsync,
+        additionalLogoutParams: outgoing.getLogoutUrlAsync,
+      };
+
+      for (const [option, call] of Object.entries(configured)) {
+        it(`rejects SAMLRequest added to ${option} after construction`, async () => {
+          const parameters: Record<string, string> = {};
+          signedSaml = new SAML({ ...signedSaml.options, [option]: parameters });
+          parameters.SAMLRequest = "forged";
+
+          await assert.rejects(call({}), {
+            name: "TypeError",
+            message: `${option} cannot set SAMLRequest, which node-saml sets itself`,
+          });
+        });
+      }
+
+      for (const method of [
+        "getAuthorizeUrlAsync",
+        "getAuthorizeMessageAsync",
+        "getAuthorizeFormAsync",
+        "getLogoutUrlAsync",
+      ]) {
+        it(`${method} saves no request ID when it rejects a parameter`, async () => {
+          const saved: string[] = [];
+          signedSaml = new SAML({
+            ...signedSaml.options,
+            validateInResponseTo: ValidateInResponseTo.always,
+            cacheProvider: {
+              saveAsync: async (id) => {
+                saved.push(id);
+                return null;
+              },
+              getAsync: async () => null,
+              removeAsync: async () => null,
+            },
+          });
+
+          await assert.rejects(
+            outgoing[method]({ additionalParams: { SAMLRequest: "forged" } }),
+            TypeError,
+          );
+          expect(saved).to.be.empty;
         });
       }
     });
