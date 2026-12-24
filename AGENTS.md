@@ -35,10 +35,9 @@ security-relevant. When goals conflict, this is the order:
   in the same change.
 - Within that scope, be complete. When the defect is in shared code, fix it there for every caller,
   and say in the pull request which callers that reaches.
-- Run `npm run build`, `npm test`, and `npm run lint` before calling work done. Report what you ran
-  and what you didn't.
-- In the pull request, follow the template if there is one. Say what changes for existing callers,
-  and whether that makes it a patch, minor, or major.
+- Run `npm test && npm run lint` before calling work done. Report what you ran and what you didn't.
+- Fill in the pull request template. Say what changes for existing callers, and whether that makes
+  it a patch, minor, or major.
 - Don't edit what is generated: `lib/` by the build, and `CHANGELOG.md` from merged pull requests.
 
 ## Security
