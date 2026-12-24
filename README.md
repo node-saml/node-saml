@@ -339,11 +339,24 @@ const { profile, loggedOut, relayState } = await saml.validateRedirectAsync(orig
 ```
 
 Node-SAML reads the `SAMLRequest` or `SAMLResponse`, `RelayState`, `SigAlg` and `Signature` from
-that string, requires the signature to verify **before decompression**, and returns the `RelayState` that was signed. Use
+that string, requires the signature to verify, and returns the `RelayState` that was signed. Use
 that `relayState`, and not the one in a parsed query object such as `req.query`: a query parser can
 read a parameter that the signature does not cover as `RelayState`. A query string with more than
 one of any of those five parameters, or with both a `SAMLRequest` and a `SAMLResponse`, is
 rejected, and so is a message with no `Signature`.
+
+> **Note:** the binding lets a message go unsigned, but the
+> [Single Logout profile](https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf)
+> (§4.4.4) has the sender of a logout message authenticate it, which over this binding takes a
+> signature. If your IdP does not sign its logout messages, configure it to. Until it does,
+> `allowUnsignedRedirectLogout: true` accepts an unsigned one, with none of its contents
+> authenticated: the issuer and the timestamps are read from the same bytes the sender wrote, so
+> `idpIssuer` only checks a value the sender chose, and the `relayState` returned is whatever the
+> sender wrote. Run with `NODE_DEBUG=node-saml` to be told when one is accepted. A message that
+> comes with a `Signature`, even an empty one, still has to verify, and the checks above still
+> apply. The next major version removes the option and rejects an unsigned logout message on every
+> path. The POST binding is unaffected: `validatePostRequestAsync` and `validatePostResponseAsync`
+> always require a logout message to be signed.
 
 `validateRedirectAsync` also accepts a deprecated first argument, the parsed query object, before
 the query string. That form is removed in the next major version, and calling it logs a warning
@@ -363,17 +376,11 @@ of the five parameters in bracket notation, such as `RelayState[]` or `[RelaySta
 query string by other rules: one that also splits on `;` reads `x=1;RelayState=...` as a
 `RelayState`.
 
-> **Note:** the deprecated form still accepts a message with no `Signature` parameter, because the
-> binding makes signing optional. Such a message is accepted with none of its contents
-> authenticated — the issuer and the timestamps are read from the same unsigned bytes, so
-> `idpIssuer` only checks a value the sender wrote and does not show who sent it. Run with
-> `NODE_DEBUG=node-saml` to be told when this happens. Configure your IdP to sign its logout
-> messages before you move to `validateRedirectAsync(originalQuery)`, which rejects unsigned ones,
-> as the next major version does for every call. The POST binding is unaffected:
-> `validatePostRequestAsync` always requires a valid signature. For applications that cannot yet
-> migrate to the one-argument Redirect API, set `requireSignedRedirectMessages: true` to reject
-> unsigned messages through the deprecated API as well. The next major version removes that
-> deprecated API and its unsigned-message behavior.
+Unless you set `allowUnsignedRedirectLogout: false`, the deprecated form also accepts a message with
+no `Signature` parameter. It reads that message from the parsed object, so it skips the checks the
+query-string form makes for a repeated parameter or for both a `SAMLRequest` and a `SAMLResponse`.
+Set the option to `false` if your IdP signs its logout messages. If it doesn't yet, set it to `true`
+when you move to the query string alone, to go on accepting them.
 
 On the POST binding the profile is built only from the bytes that signature covers. The signature
 has to envelope the message the way
@@ -547,23 +554,13 @@ See [InResponseTo validation](#inresponseto-validation) below for what this prot
 
 ### Logout
 
-| Option                          | Default             | Description                                                                                                                                    |
-| ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logoutUrl`                     | `entryPoint`        | Address to send logout requests to.                                                                                                            |
-| `additionalLogoutParams`        | `{}`                | Query parameters added to logout requests only.                                                                                                |
-| `logoutCallbackUrl`             | —                   | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                              |
-| `requireSignedRedirectMessages` | —                   | Set to `true` to reject unsigned Redirect messages through the deprecated two-argument API. The one-argument API already requires a signature. |
-| `maxRedirectMessageBytes`       | — (Node.js default) | Optional maximum size, in bytes, of a decompressed Redirect-bound `SAMLRequest` or `SAMLResponse`.                                             |
-
-Redirect signature verification uses the original URL-encoded parameters before Node-SAML
-inflates or parses the XML ([SAML bindings §3.4.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf)).
-Node-SAML does not impose a new inflated-size limit by default in this minor version. To
-limit output, set `maxRedirectMessageBytes` to a positive safe integer chosen for your
-application. This is a resource budget, not a SAML protocol limit. It applies to signed
-messages and to unsigned messages accepted through the deprecated API. Node's `zlib.inflateRaw`
-enforces the configured limit before XML parsing. An oversized message is rejected with a
-specific error; invalid DEFLATE data retains its normal decompression error. Without this
-option, Node.js uses its own much larger `maxOutputLength` default.
+| Option                        | Default      | Description                                                                                                                                                                                                                                                                                     |
+| ----------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                             |
+| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only.                                                                                                                                                                                                                                                 |
+| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                               |
+| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding, unauthenticated. When not set, `validateRedirectAsync(originalQuery)` rejects one and the deprecated form accepts one. Removed in the next major version. See [Single logout](#single-logout-slo). |
+| `maxRedirectMessageBytes`     | —            | Largest `LogoutRequest` or `LogoutResponse` to accept over the Redirect binding, in bytes after decompression. When not set, only Node.js's own limit applies. A signature is checked before decompression, so this limits what your IdP can send, and unsigned messages if you accept them.    |
 
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then

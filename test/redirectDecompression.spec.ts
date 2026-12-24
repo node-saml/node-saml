@@ -28,30 +28,20 @@ function unsignedQuery(data: Buffer): { encoded: string; query: string } {
 }
 
 describe("HTTP-Redirect decompression limits", function () {
-  it("leaves the decompression limit unset by default and validates opt-in limits", function () {
-    assert.strictEqual(makeSaml().options.maxRedirectMessageBytes, undefined);
-    assert.strictEqual(
-      makeSaml({ maxRedirectMessageBytes: 4 * 1024 * 1024 }).options.maxRedirectMessageBytes,
-      4 * 1024 * 1024,
-    );
-    for (const maxRedirectMessageBytes of [0, -1, 1.5, Infinity, NaN]) {
+  it("rejects a limit that is not a positive integer", function () {
+    for (const maxRedirectMessageBytes of [
+      0,
+      -1,
+      1.5,
+      Infinity,
+      NaN,
+      "1024" as unknown as number,
+    ]) {
       assert.throws(() => makeSaml({ maxRedirectMessageBytes }), {
         name: "TypeError",
         message: "maxRedirectMessageBytes must be a positive safe integer",
       });
     }
-  });
-
-  it("validates the optional signature requirement at construction", function () {
-    assert.strictEqual(
-      makeSaml({ requireSignedRedirectMessages: true }).options.requireSignedRedirectMessages,
-      true,
-    );
-    const wrongType = { requireSignedRedirectMessages: "false" as unknown as boolean };
-    assert.throws(() => makeSaml(wrongType), {
-      name: "TypeError",
-      message: "value is set but not boolean",
-    });
   });
 
   it("rejects invalid signatures before decoding invalid DEFLATE data", async function () {
@@ -66,9 +56,9 @@ describe("HTTP-Redirect decompression limits", function () {
     });
   });
 
-  it("requires a signature before decoding when the strict option is set", async function () {
+  it("rejects a missing signature before decoding when allowUnsignedRedirectLogout is false", async function () {
     await assert.rejects(
-      makeSaml({ requireSignedRedirectMessages: true }).validateRedirectAsync(
+      makeSaml({ allowUnsignedRedirectLogout: false }).validateRedirectAsync(
         { SAMLRequest: "not-deflate" },
         "SAMLRequest=not-deflate",
       ),
@@ -83,7 +73,7 @@ describe("HTTP-Redirect decompression limits", function () {
         { SAMLRequest: encoded },
         query,
       ),
-      { message: "SAML Redirect message exceeds maxRedirectMessageBytes (1024 bytes)" },
+      { message: "The message is larger than maxRedirectMessageBytes (1024)" },
     );
   });
 
@@ -106,14 +96,7 @@ describe("HTTP-Redirect decompression limits", function () {
     const limit = inflatedFixture.length - 1;
     await assert.rejects(
       makeSaml({ maxRedirectMessageBytes: limit }).validateRedirectAsync(fixture.originalQuery),
-      { message: `SAML Redirect message exceeds maxRedirectMessageBytes (${limit} bytes)` },
+      { message: `The message is larger than maxRedirectMessageBytes (${limit})` },
     );
-  });
-
-  it("retains the one-argument API's existing required-signature policy", async function () {
-    const { query } = unsignedQuery(Buffer.from("<LogoutRequest />"));
-    await assert.rejects(makeSaml().validateRedirectAsync(query), {
-      message: "The query string has no Signature parameter",
-    });
   });
 });

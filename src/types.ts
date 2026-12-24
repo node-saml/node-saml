@@ -336,17 +336,21 @@ export interface SamlOptions extends Partial<SamlSigningOptions>, MandatorySamlO
   cacheProvider: CacheProvider;
 
   // Logout
+  /**
+   * Whether `validateRedirectAsync` accepts a `LogoutRequest` or `LogoutResponse` with no
+   * signature, with none of its contents authenticated. `true` is for an identity provider that
+   * does not sign them yet, as the Single Logout profile requires it to. `false` rejects them.
+   * When not set, `validateRedirectAsync(originalQuery)` rejects them and the deprecated
+   * `validateRedirectAsync(container, originalQuery)` accepts them.
+   * Removed in the next major version, which rejects an unsigned logout message on every path.
+   */
+  allowUnsignedRedirectLogout?: boolean;
   logoutUrl: string;
   additionalLogoutParams: Record<string, string>;
   logoutCallbackUrl?: string;
   /**
-   * Require signed HTTP-Redirect logout messages, including with the deprecated
-   * two-argument validateRedirectAsync API. The one-argument API always requires a signature.
-   */
-  requireSignedRedirectMessages?: boolean;
-  /**
-   * Optional maximum size in bytes of an inflated HTTP-Redirect SAMLRequest or SAMLResponse.
-   * Without this setting, Node.js uses its default maxOutputLength.
+   * Largest `LogoutRequest` or `LogoutResponse` to accept over the HTTP-Redirect binding, in bytes
+   * after decompression. When not set, only Node.js's own limit applies.
    */
   maxRedirectMessageBytes?: number;
 

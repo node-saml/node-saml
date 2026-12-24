@@ -407,22 +407,23 @@ function readRedirectParametersBeside(
 function resolveRedirectArguments(
   originalQueryOrContainer: string | ParsedQs,
   legacyOriginalQuery: string | undefined,
+  allowUnsigned: boolean | undefined,
 ): { container: ParsedQs; originalQuery: string; parameters: RedirectParameters; legacy: boolean } {
   if (typeof originalQueryOrContainer === "string") {
     const parameters = readRedirectParameters(originalQueryOrContainer);
     const { samlMessageType, samlMessage, relayState, signed } = parameters;
-    // No caller of this shape relies on unsigned messages, so it does not accept them. Checked
-    // here and not in `hasValidSignatureForRedirect`, which an override can replace.
-    if (!signed) {
+    // SAML profiles 4.4.4: https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
+    // Not in `hasValidSignatureForRedirect`, which an override can replace.
+    if (!signed && allowUnsigned !== true) {
       throw new Error("The query string has no Signature parameter");
     }
     // An override of `hasValidSignatureForRedirect` is still handed a parse to read.
-    const container: ParsedQs = {
-      [samlMessageType]: samlMessage,
-      SigAlg: signed.sigAlg,
-      Signature: signed.signature,
-    };
+    const container: ParsedQs = { [samlMessageType]: samlMessage };
     if (relayState !== undefined) container.RelayState = relayState;
+    if (signed) {
+      container.SigAlg = signed.sigAlg;
+      container.Signature = signed.signature;
+    }
     return { container, originalQuery: originalQueryOrContainer, parameters, legacy: false };
   }
 
@@ -432,10 +433,14 @@ function resolveRedirectArguments(
   debugLog(
     "validateRedirectAsync was called with a parsed query object. That argument is removed in the next major version; call validateRedirectAsync(originalQuery) and use the relayState it returns in place of your own parse.",
   );
+  const parameters = readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery);
+  if (!parameters.signed && allowUnsigned === false) {
+    throw new Error("The query string has no Signature parameter");
+  }
   return {
     container: originalQueryOrContainer,
     originalQuery: legacyOriginalQuery,
-    parameters: readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery),
+    parameters,
     legacy: true,
   };
 }
@@ -498,7 +503,6 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
-    assertBooleanIfPresent(ctorOptions.requireSignedRedirectMessages);
     if (
       ctorOptions.maxRedirectMessageBytes !== undefined &&
       (!Number.isSafeInteger(ctorOptions.maxRedirectMessageBytes) ||
@@ -506,6 +510,8 @@ class SAML {
     ) {
       throw new TypeError("maxRedirectMessageBytes must be a positive safe integer");
     }
+    const { allowUnsignedRedirectLogout } = ctorOptions;
+    assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
     if (isValidSamlSigningOptions(ctorOptions)) {
       algorithms.assertDigestAlgorithmChosen(
@@ -549,6 +555,7 @@ class SAML {
         new InMemoryCacheProvider({
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
+      allowUnsignedRedirectLogout,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",
@@ -1499,12 +1506,15 @@ class SAML {
    *
    * Call it with the raw query string of the request: still URL-encoded, without the leading `?`.
    * The message, its `RelayState` and its signature are all read from that string, and the
-   * message has to be signed.
+   * message has to be signed. Under `allowUnsignedRedirectLogout: true`, one with no `Signature`
+   * parameter is accepted with its contents unverified, and logs a warning under
+   * `NODE_DEBUG=node-saml`.
    *
    * @returns The profile of a `LogoutRequest`, or `null` for a `LogoutResponse`, and the
-   *   `RelayState` that was signed with the message.
-   * @throws If the signature is missing or does not verify, if the query string has two
-   *   candidates for one of the signed parameters, or if the message fails its own checks.
+   *   `RelayState` that was signed with the message, or that came with an unsigned one.
+   * @throws If the signature is missing and not allowed to be, or if a signature, even an empty
+   *   one, does not verify; if the query string has two candidates for one of the signed
+   *   parameters; or if the message fails its own checks.
    */
   validateRedirectAsync(
     ...args: [originalQuery: string] | [container: ParsedQs, originalQuery: string]
@@ -1525,32 +1535,27 @@ class SAML {
     const { container, originalQuery, parameters, legacy } = resolveRedirectArguments(
       originalQueryOrContainer,
       legacyOriginalQuery,
+      this.options.allowUnsignedRedirectLogout,
     );
     const { samlMessageType, samlMessage, signed } = parameters;
 
-    if (!signed && this.options.requireSignedRedirectMessages) {
-      throw new Error("The query string has no Signature parameter");
-    }
-    // SAML bindings §3.4.4.1 signs the URL-encoded query parameters, not the inflated XML.
+    // SAML bindings 3.4.4.1: the signature covers the encoded parameters.
+    // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
     await this.hasValidSignatureForRedirect(container, originalQuery);
 
-    const data = Buffer.from(samlMessage, "base64");
+    const { maxRedirectMessageBytes } = this.options;
     let inflated: Buffer;
     try {
-      inflated = await inflateRawAsync(data, {
-        ...(this.options.maxRedirectMessageBytes === undefined
-          ? {}
-          : { maxOutputLength: this.options.maxRedirectMessageBytes }),
+      inflated = await inflateRawAsync(Buffer.from(samlMessage, "base64"), {
+        maxOutputLength: maxRedirectMessageBytes,
       });
     } catch (err) {
       if (
-        this.options.maxRedirectMessageBytes !== undefined &&
-        err instanceof Error &&
-        "code" in err &&
-        err.code === "ERR_BUFFER_TOO_LARGE"
+        maxRedirectMessageBytes !== undefined &&
+        (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE"
       ) {
         throw new Error(
-          `SAML Redirect message exceeds maxRedirectMessageBytes (${this.options.maxRedirectMessageBytes} bytes)`,
+          `The message is larger than maxRedirectMessageBytes (${maxRedirectMessageBytes})`,
         );
       }
       throw err;
