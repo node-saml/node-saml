@@ -4062,11 +4062,12 @@ describe("node-saml /", function () {
       const sigAlg = param("SigAlg", "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256");
       const signedForAlice = sign(alice, sigAlg);
 
-      const newSaml = () =>
+      const newSaml = (config: Partial<SamlConfig> = {}) =>
         new SAML({
           callbackUrl: "http://localhost/saml/consume",
           idpCert: fs.readFileSync(__dirname + "/static/cert.pem", "utf-8"),
           issuer: "onesaml_login",
+          ...config,
         });
 
       describe("given the query string alone", function () {
@@ -4181,6 +4182,56 @@ describe("node-saml /", function () {
             message: "The query string has no SAMLRequest or SAMLResponse parameter",
           });
         });
+
+        it("rejects a message that is not signed when allowUnsignedRedirectLogout is false", async function () {
+          const saml = newSaml({ allowUnsignedRedirectLogout: false });
+
+          await assert.rejects(saml.validateRedirectAsync(mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
+        describe("under allowUnsignedRedirectLogout", function () {
+          const validateAllowingUnsigned = (originalQuery: string) =>
+            newSaml({ allowUnsignedRedirectLogout: true }).validateRedirectAsync(originalQuery);
+
+          it("returns the profile and the RelayState of a message that is not signed", async function () {
+            const query = `${mallory}&${param("RelayState", "/home")}`;
+
+            const { profile, relayState } = await validateAllowingUnsigned(query);
+            expect(profile?.nameID).to.equal("mallory");
+            expect(relayState).to.equal("/home");
+          });
+
+          it("still rejects a signature that is not the one for the message", async function () {
+            const query = signedForAlice.replace(/Signature=[^&]*/, "Signature=AAAA");
+
+            await assert.rejects(validateAllowingUnsigned(query), {
+              message: "Invalid query signature",
+            });
+          });
+
+          for (const emptySignature of ["Signature=", "Signature"]) {
+            it(`still rejects an unsigned SAMLRequest that comes with ${emptySignature}`, async function () {
+              await assert.rejects(
+                validateAllowingUnsigned(`${mallory}&${sigAlg}&${emptySignature}`),
+                { message: "Invalid query signature" },
+              );
+            });
+
+            it(`still rejects one that comes with ${emptySignature} and no SigAlg`, async function () {
+              await assert.rejects(validateAllowingUnsigned(`${mallory}&${emptySignature}`), {
+                message: "The query string has a Signature parameter but no SigAlg parameter",
+              });
+            });
+          }
+
+          it("still rejects a second SAMLRequest beside one that is not signed", async function () {
+            await assert.rejects(validateAllowingUnsigned(`${alice}&${mallory}`), {
+              message: "The query string has more than one SAMLRequest parameter",
+            });
+          });
+        });
       });
 
       describe("given a parsed query object as well", function () {
@@ -4206,6 +4257,65 @@ describe("node-saml /", function () {
 
         const validate = (container: querystring.ParsedUrlQuery, originalQuery: string) =>
           newSaml().validateRedirectAsync(container, originalQuery);
+
+        it("rejects a message that is not signed when allowUnsignedRedirectLogout is false", async function () {
+          const saml = newSaml({ allowUnsignedRedirectLogout: false });
+
+          await assert.rejects(saml.validateRedirectAsync(firstValues(mallory), mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
+        it("rejects a message that is not signed when a getter on the config's class returns false", async function () {
+          class Config {
+            callbackUrl = "http://localhost/saml/consume";
+            idpCert = fs.readFileSync(__dirname + "/static/cert.pem", "utf-8");
+            issuer = "onesaml_login";
+            get allowUnsignedRedirectLogout() {
+              return false;
+            }
+          }
+          const saml = new SAML(new Config());
+
+          await assert.rejects(saml.validateRedirectAsync(firstValues(mallory), mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
+        it("rejects a message that is not signed when a getter returns false only the first time", async function () {
+          const values = [false];
+          const saml = new SAML({
+            callbackUrl: "http://localhost/saml/consume",
+            idpCert: fs.readFileSync(__dirname + "/static/cert.pem", "utf-8"),
+            issuer: "onesaml_login",
+            get allowUnsignedRedirectLogout() {
+              return values.shift();
+            },
+          });
+
+          await assert.rejects(saml.validateRedirectAsync(firstValues(mallory), mallory), {
+            message: "The query string has no Signature parameter",
+          });
+        });
+
+        it("accepts a signed message when allowUnsignedRedirectLogout is false", async function () {
+          const saml = newSaml({ allowUnsignedRedirectLogout: false });
+
+          const { profile } = await saml.validateRedirectAsync(
+            firstValues(signedForAlice),
+            signedForAlice,
+          );
+          expect(profile?.nameID).to.equal("alice");
+        });
+
+        for (const allowUnsignedRedirectLogout of [undefined, true]) {
+          it(`accepts a message that is not signed when allowUnsignedRedirectLogout is ${allowUnsignedRedirectLogout}`, async function () {
+            const saml = newSaml({ allowUnsignedRedirectLogout });
+
+            const { profile } = await saml.validateRedirectAsync(firstValues(mallory), mallory);
+            expect(profile?.nameID).to.equal("mallory");
+          });
+        }
 
         it("returns only the profile and loggedOut, as it did", async function () {
           const query = sign(alice, param("RelayState", "/home"), sigAlg);
