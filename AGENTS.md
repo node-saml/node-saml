@@ -45,8 +45,8 @@ security-relevant. When goals conflict, this is the order:
 - **Trust only the bytes that were signed.** Verification returns the verified content or nothing,
   and only that content is processed. Never verify a signature and then read the original document:
   an attacker controls the difference. This is the most important rule here.
-- **Decrypted is not trusted.** Decrypting content doesn't show who wrote it. A verified signature has
-  to cover it: its own, or one on the message it came in.
+- **Decrypted is not trusted.** Decrypting content doesn't show who wrote it. Require the same
+  verified signatures as if it had arrived unencrypted.
 - **Every check on a message is a security check**, including its issuer, audience, timestamps, and
   `InResponseTo`.
 - **Fail closed.** Never make a check more permissive to get a test green or to ease a migration. If
