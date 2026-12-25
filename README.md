@@ -768,8 +768,8 @@ check.
 next major version closes the path to both, and removes `validateSignature()`.
 
 To validate a SAML message, use `validatePostResponseAsync`, `validatePostRequestAsync` or
-`validateRedirectAsync`. They apply every check in this section. See
-[Validate the response](#validate-the-response) and [Single logout](#single-logout-slo).
+`validateRedirectAsync`. Each one applies the checks for its binding and message type. See [Validate
+the response](#validate-the-response) and [Single logout](#single-logout-slo).
 
 ```javascript
 // deprecated: `dom` is the document as received, not the part the signature covered
@@ -784,7 +784,8 @@ const { profile } = await saml.validatePostResponseAsync(req.body);
 These methods build the profile they return from what a signature covered, except for an unsigned
 logout message accepted over the Redirect binding (see [Single logout](#single-logout-slo)). The
 deprecated `Profile.getSamlResponseXml()` is not built that way: it returns the response as
-received. For the verified assertion, use `getAssertionXml()` or `getAssertion()`.
+received. After a successful login, read the verified assertion with the profile's
+`getAssertionXml()` or `getAssertion()`. A logout has no assertion.
 
 `validateSignature()` reports only that a signature verified, which leaves you to find the signed
 content somewhere else, and an attacker controls the difference between what verified and what you

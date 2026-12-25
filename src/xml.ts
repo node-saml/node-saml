@@ -275,8 +275,9 @@ export const getVerifiedXml = (
  * the caller then reads. Removed in the next major version. To validate a SAML message, use
  * `validatePostResponseAsync`, `validatePostRequestAsync` or `validateRedirectAsync`. They build
  * the profile from what a signature covered, except for an unsigned logout message accepted over
- * the Redirect binding. For the verified assertion, use the profile's `getAssertionXml()` or
- * `getAssertion()`, not `getSamlResponseXml()`, which returns the response as received.
+ * the Redirect binding. After a successful login, read the verified assertion with the profile's
+ * `getAssertionXml()` or `getAssertion()`, not `getSamlResponseXml()`, which returns the response
+ * as received.
  */
 export const validateSignature = (
   fullXml: string,
