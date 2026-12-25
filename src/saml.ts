@@ -16,6 +16,7 @@ import {
   buildServiceProviderMetadata,
   warnIfContactOrOrganizationInvalid,
 } from "./metadata";
+import { readOptions } from "./options";
 import { signAuthnRequestPost } from "./saml-post-signing";
 import {
   AudienceRestrictionXML,
@@ -497,6 +498,7 @@ class SAML {
     if (!ctorOptions) {
       throw new TypeError("SamlOptions required on construction");
     }
+    ctorOptions = readOptions(ctorOptions);
 
     assertRequired(ctorOptions.callbackUrl, "callbackUrl is required");
     assertRequired(ctorOptions.issuer, "issuer is required");
@@ -513,6 +515,7 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
+    assertBooleanIfPresent(ctorOptions.allowUnsignedRedirectLogout);
     const { maxRedirectMessageBytes } = ctorOptions;
     if (
       maxRedirectMessageBytes !== undefined &&
@@ -524,8 +527,6 @@ class SAML {
         `maxRedirectMessageBytes must be an integer from 1 to ${constants.MAX_LENGTH}`,
       );
     }
-    const { allowUnsignedRedirectLogout } = ctorOptions;
-    assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
     for (const option of [
       "additionalParams",
@@ -576,8 +577,6 @@ class SAML {
         new InMemoryCacheProvider({
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
-      allowUnsignedRedirectLogout,
-      maxRedirectMessageBytes,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",
