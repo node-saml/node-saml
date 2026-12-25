@@ -27,7 +27,6 @@ import {
   isValidSamlSigningOptions,
   LogoutRequestXML,
   Profile,
-  SamlConfig,
   SamlConstructorConfig,
   SamlIDPEntryConfig,
   SamlIDPListConfig,
@@ -491,14 +490,11 @@ class SAML {
   pemFiles: string[] = [];
 
   constructor(ctorOptions: SamlConstructorConfig) {
-    this.options = this.initialize(ctorOptions as SamlConfig);
-    if ((this.options.idpIssuer as SamlConstructorConfig["idpIssuer"]) === false) {
-      this.options = { ...this.options, idpIssuer: undefined };
-    }
+    this.options = this.initialize(ctorOptions);
     this.cacheProvider = this.options.cacheProvider;
   }
 
-  initialize(ctorOptions: SamlConfig): SamlOptions {
+  initialize(ctorOptions: SamlConstructorConfig): SamlOptions {
     if (!ctorOptions) {
       throw new TypeError("SamlOptions required on construction");
     }
@@ -561,6 +557,7 @@ class SAML {
       rejectReplayedAssertions: ctorOptions.rejectReplayedAssertions ?? false,
       callbackUrl: ctorOptions.callbackUrl,
       issuer: ctorOptions.issuer,
+      idpIssuer: ctorOptions.idpIssuer === false ? undefined : ctorOptions.idpIssuer,
       audience: ctorOptions.audience ?? ctorOptions.issuer ?? "unknown_audience", // use issuer as default
       identifierFormat:
         ctorOptions.identifierFormat === undefined

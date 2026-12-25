@@ -1,4 +1,4 @@
-import { SamlConfig, SamlOptions } from "./types";
+import { SamlConstructorConfig, SamlOptions } from "./types";
 
 const optionNames: Record<keyof SamlOptions, true> = {
   callbackUrl: true,
@@ -51,7 +51,7 @@ const optionNames: Record<keyof SamlOptions, true> = {
   xmlSignatureTransforms: true,
 };
 
-export function readOptions(ctorOptions: SamlConfig): SamlConfig {
+export function readOptions(ctorOptions: SamlConstructorConfig): SamlConstructorConfig {
   const options = { ...ctorOptions };
   for (const name of Object.keys(optionNames) as (keyof SamlOptions)[]) {
     if (Object.prototype.hasOwnProperty.call(options, name)) continue;
