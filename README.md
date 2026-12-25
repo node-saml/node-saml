@@ -103,6 +103,10 @@ option, and so does passing a non-boolean to an option that gates behavior — f
 `"false"`. All of this happens in the constructor, so a misconfiguration surfaces at startup rather
 than in the middle of someone's login.
 
+The constructor reads each option once, including one that a config inherits from its class, such as
+a getter. Before 5.3.0, many inherited options were ignored. If your config inherits `idpIssuer` or
+`privateKey`, upgrading starts enforcing the issuer or signing requests.
+
 In TypeScript, the constructor takes a `SamlConfig` and `saml.options` is a `SamlOptions`. Both are
 exported from the package root, and so is every other type the package's API uses: `Profile`,
 `CacheProvider`, `CacheItem`, `InMemoryCacheProvider` and its `CacheProviderOptions`,
