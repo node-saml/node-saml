@@ -452,7 +452,7 @@ applies to this function too, and it logs the same warnings under `NODE_DEBUG=no
 
 | Option        | Type                                    | Description                                                                                                                                       |
 | ------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `callbackUrl` | `string`                                | The SP endpoint the IdP posts the response back to; becomes the `AssertionConsumerServiceURL`.                                                    |
+| `callbackUrl` | `string`                                | The SP endpoint the IdP posts the response back to; sent as `AssertionConsumerServiceURL` unless an ACS index or `disableRequestAcsUrl` is set.   |
 | `issuer`      | `string`                                | The issuer string identifying this service provider to the IdP.                                                                                   |
 | `idpCert`     | `string \| string[] \| IdpCertCallback` | The IdP's signing certificate(s) or public key(s), used to validate incoming signatures. See [Security and signatures](#security-and-signatures). |
 
