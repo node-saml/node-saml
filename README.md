@@ -143,7 +143,9 @@ res.redirect(url);
 
 `relayState` is echoed back by the IdP and is omitted from the request when it is an empty string.
 `options` is an `AuthOptions`, whose `additionalParams` override anything set by
-`additionalParams`/`additionalAuthorizeParams` in the constructor.
+`additionalParams`/`additionalAuthorizeParams` in the constructor. None of these can set
+`SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`, which carry the message and its signature;
+naming one throws a `TypeError`.
 
 The URL never carries an empty `RelayState`, because identity providers differ on whether a
 signature covers one. A `RelayState` of `""` in `additionalParams` means "send none", even when
@@ -176,6 +178,7 @@ fallback button for browsers without JavaScript.
 
 If you would rather build the form yourself, `getAuthorizeMessageAsync(relayState, options)`
 returns the message as a plain object of form fields (`SAMLRequest` plus any additional parameters).
+Escape each field's name as well as its value when you write it into HTML.
 
 ### Validate the response
 
@@ -352,9 +355,10 @@ rejected, and so is a message with no `Signature`.
 > `allowUnsignedRedirectLogout: true` accepts an unsigned one, with none of its contents
 > authenticated: the issuer and the timestamps are read from the same bytes the sender wrote, so
 > `idpIssuer` only checks a value the sender chose, and the `relayState` returned is whatever the
-> sender wrote. Run with `NODE_DEBUG=node-saml` to be told when one is accepted. A message that
-> comes with a `Signature`, even an empty one, still has to verify, and the checks above still
-> apply. The next major version removes the option and rejects an unsigned logout message on every
+> sender wrote. Set `maxRedirectMessageBytes` as well, since anyone can then send a small message that
+> decompresses to a huge one. Run with `NODE_DEBUG=node-saml` to be told when one is accepted. A
+> message that comes with a `Signature`, even an empty one, still has to verify, and the checks above
+> still apply. The next major version removes the option and rejects an unsigned logout message on every
 > path. The POST binding is unaffected: `validatePostRequestAsync` and `validatePostResponseAsync`
 > always require a logout message to be signed.
 
@@ -500,8 +504,8 @@ document is rejected.
 | `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request.                                                                                                                                                   |
 | `skipRequestCompression`         | `false`                                                                 | Send the request uncompressed instead of DEFLATE-compressed.                                                                                                                                                        |
 | `authnRequestBinding`            | `"HTTP-Redirect"`                                                       | Recorded on the instance for consumers such as `passport-saml` to act on. Within this library the binding follows from the method you call — `getAuthorizeUrlAsync` for Redirect, `getAuthorizeFormAsync` for POST. |
-| `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request.                                                                                                                                                                   |
-| `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only.                                                                                                                                                                  |
+| `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                               |
+| `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                              |
 | `scoping`                        | —                                                                       | `Scoping` element contents; see below.                                                                                                                                                                              |
 
 `scoping` implements [SAML core §3.4.1.2, `<Scoping>`](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf):
@@ -554,12 +558,13 @@ See [InResponseTo validation](#inresponseto-validation) below for what this prot
 
 ### Logout
 
-| Option                        | Default      | Description                                                                                                                                                                                                                                                                                     |
-| ----------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                             |
-| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only.                                                                                                                                                                                                                                                 |
-| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                               |
-| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding, unauthenticated. When not set, `validateRedirectAsync(originalQuery)` rejects one and the deprecated form accepts one. Removed in the next major version. See [Single logout](#single-logout-slo). |
+| Option                        | Default      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                                                                                                                                                                                                                                                                                                              |
+| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding, unauthenticated. When not set, `validateRedirectAsync(originalQuery)` rejects one and the deprecated form accepts one. Removed in the next major version. See [Single logout](#single-logout-slo).                                                                                                                                                                                                  |
+| `maxRedirectMessageBytes`     | —            | Largest `LogoutRequest` or `LogoutResponse` to accept over the Redirect binding, in bytes after decompression. From `1` to `buffer.constants.MAX_LENGTH`, which depends on the Node.js version and is the limit when this is not set. Logout messages are usually well under a few kilobytes, so `65536` leaves plenty of room; too low a limit rejects real ones. A signature is checked before decompression, so this limits what your IdP can send, and unsigned messages if you accept them. |
 
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then
@@ -1217,7 +1222,7 @@ what a review looks for. For questions rather than bugs, start in
 [Discussions](https://github.com/node-saml/node-saml/discussions).
 
 When a change follows the SAML specification, link the relevant part. Start from the
-[OASIS SAML 2.0 standards](https://www.oasis-open.org/standards#samlv2.0).
+[OASIS SAML 2.0 standards](https://www.oasis-open.org/standard/saml/).
 
 ## Changelog
 

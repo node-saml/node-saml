@@ -50,6 +50,7 @@ const values: { [Name in keyof Required<SamlOptions>]: SamlOptions[Name] } = {
   requestIdExpirationPeriodMs: 1,
   cacheProvider: new InMemoryCacheProvider(),
   allowUnsignedRedirectLogout: true,
+  maxRedirectMessageBytes: 65536,
   logoutUrl: "https://idp.example.com/slo",
   additionalLogoutParams: { c: "3" },
   logoutCallbackUrl: "https://sp.example.com/slo",

@@ -34,6 +34,7 @@ const optionNames: Record<keyof SamlOptions, true> = {
   requestIdExpirationPeriodMs: true,
   cacheProvider: true,
   allowUnsignedRedirectLogout: true,
+  maxRedirectMessageBytes: true,
   logoutUrl: true,
   additionalLogoutParams: true,
   logoutCallbackUrl: true,
