@@ -1,3 +1,4 @@
+import { constants } from "buffer";
 import * as crypto from "crypto";
 import { ParsedQs } from "qs";
 import * as querystring from "querystring";
@@ -15,6 +16,7 @@ import {
   buildServiceProviderMetadata,
   warnIfContactOrOrganizationInvalid,
 } from "./metadata";
+import { readOptions } from "./options";
 import { signAuthnRequestPost } from "./saml-post-signing";
 import {
   AudienceRestrictionXML,
@@ -25,7 +27,7 @@ import {
   isValidSamlSigningOptions,
   LogoutRequestXML,
   Profile,
-  SamlConfig,
+  SamlConstructorConfig,
   SamlIDPEntryConfig,
   SamlIDPListConfig,
   SamlOptions,
@@ -297,6 +299,15 @@ const deflateRawAsync = util.promisify(zlib.deflateRaw);
 
 const redirectParameterNames = ["SAMLRequest", "SAMLResponse", "RelayState", "SigAlg", "Signature"];
 
+const reservedParameterNames = redirectParameterNames.filter((name) => name !== "RelayState");
+
+function assertNoReservedParameterNames(parameters: object | undefined, source: string): void {
+  const name = Object.keys(parameters ?? {}).find((key) => reservedParameterNames.includes(key));
+  if (name !== undefined) {
+    throw new TypeError(`${source} cannot set ${name}, which node-saml sets itself`);
+  }
+}
+
 // For a parameter a caller supplies: null and undefined mean it was not given, and "" or [] that
 // it is empty.
 const hasValue = <T>(value: T | null | undefined): value is T =>
@@ -407,22 +418,23 @@ function readRedirectParametersBeside(
 function resolveRedirectArguments(
   originalQueryOrContainer: string | ParsedQs,
   legacyOriginalQuery: string | undefined,
+  allowUnsigned: boolean | undefined,
 ): { container: ParsedQs; originalQuery: string; parameters: RedirectParameters; legacy: boolean } {
   if (typeof originalQueryOrContainer === "string") {
     const parameters = readRedirectParameters(originalQueryOrContainer);
     const { samlMessageType, samlMessage, relayState, signed } = parameters;
-    // No caller of this shape relies on unsigned messages, so it does not accept them. Checked
-    // here and not in `hasValidSignatureForRedirect`, which an override can replace.
-    if (!signed) {
+    // SAML profiles 4.4.4: https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
+    // Not in `hasValidSignatureForRedirect`, which an override can replace.
+    if (!signed && allowUnsigned !== true) {
       throw new Error("The query string has no Signature parameter");
     }
     // An override of `hasValidSignatureForRedirect` is still handed a parse to read.
-    const container: ParsedQs = {
-      [samlMessageType]: samlMessage,
-      SigAlg: signed.sigAlg,
-      Signature: signed.signature,
-    };
+    const container: ParsedQs = { [samlMessageType]: samlMessage };
     if (relayState !== undefined) container.RelayState = relayState;
+    if (signed) {
+      container.SigAlg = signed.sigAlg;
+      container.Signature = signed.signature;
+    }
     return { container, originalQuery: originalQueryOrContainer, parameters, legacy: false };
   }
 
@@ -432,10 +444,14 @@ function resolveRedirectArguments(
   debugLog(
     "validateRedirectAsync was called with a parsed query object. That argument is removed in the next major version; call validateRedirectAsync(originalQuery) and use the relayState it returns in place of your own parse.",
   );
+  const parameters = readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery);
+  if (!parameters.signed && allowUnsigned === false) {
+    throw new Error("The query string has no Signature parameter");
+  }
   return {
     container: originalQueryOrContainer,
     originalQuery: legacyOriginalQuery,
-    parameters: readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery),
+    parameters,
     legacy: true,
   };
 }
@@ -473,15 +489,16 @@ class SAML {
   // Array of PEM files used to validate signatures.
   pemFiles: string[] = [];
 
-  constructor(ctorOptions: SamlConfig) {
+  constructor(ctorOptions: SamlConstructorConfig) {
     this.options = this.initialize(ctorOptions);
     this.cacheProvider = this.options.cacheProvider;
   }
 
-  initialize(ctorOptions: SamlConfig): SamlOptions {
+  initialize(ctorOptions: SamlConstructorConfig): SamlOptions {
     if (!ctorOptions) {
       throw new TypeError("SamlOptions required on construction");
     }
+    ctorOptions = readOptions(ctorOptions);
 
     assertRequired(ctorOptions.callbackUrl, "callbackUrl is required");
     assertRequired(ctorOptions.issuer, "issuer is required");
@@ -498,7 +515,26 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
+    assertBooleanIfPresent(ctorOptions.allowUnsignedRedirectLogout);
+    const { maxRedirectMessageBytes } = ctorOptions;
+    if (
+      maxRedirectMessageBytes !== undefined &&
+      (!Number.isInteger(maxRedirectMessageBytes) ||
+        maxRedirectMessageBytes < 1 ||
+        maxRedirectMessageBytes > constants.MAX_LENGTH)
+    ) {
+      throw new TypeError(
+        `maxRedirectMessageBytes must be an integer from 1 to ${constants.MAX_LENGTH}`,
+      );
+    }
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
+    for (const option of [
+      "additionalParams",
+      "additionalAuthorizeParams",
+      "additionalLogoutParams",
+    ] as const) {
+      assertNoReservedParameterNames(ctorOptions[option], option);
+    }
     if (isValidSamlSigningOptions(ctorOptions)) {
       algorithms.assertDigestAlgorithmChosen(
         ctorOptions.signatureAlgorithm,
@@ -521,6 +557,7 @@ class SAML {
       rejectReplayedAssertions: ctorOptions.rejectReplayedAssertions ?? false,
       callbackUrl: ctorOptions.callbackUrl,
       issuer: ctorOptions.issuer,
+      idpIssuer: ctorOptions.idpIssuer === false ? undefined : ctorOptions.idpIssuer,
       audience: ctorOptions.audience ?? ctorOptions.issuer ?? "unknown_audience", // use issuer as default
       identifierFormat:
         ctorOptions.identifierFormat === undefined
@@ -564,6 +601,12 @@ class SAML {
     if (ctorOptions.rejectReplayedAssertions === undefined) {
       debugLog(
         "`rejectReplayedAssertions` is not set, so it defaults to `false`, and an assertion that `validateInResponseTo` does not tie to a request can be presented again until its timestamps expire. The next major version rejects a replayed assertion; set it to `true` now.",
+      );
+    }
+
+    if (ctorOptions.idpIssuer == null) {
+      debugLog(
+        "`idpIssuer` is not set, so the issuer of a message is not checked. The next major version requires it; set it to the entity ID of the identity provider, or to `false` to choose not to check it.",
       );
     }
 
@@ -937,6 +980,11 @@ class SAML {
     operation: "authorize" | "logout",
     overrideParams?: querystring.ParsedUrlQuery,
   ): querystring.ParsedUrlQuery {
+    const operationOption =
+      operation === "logout" ? "additionalLogoutParams" : "additionalAuthorizeParams";
+    assertNoReservedParameterNames(this.options.additionalParams, "additionalParams");
+    assertNoReservedParameterNames(this.options[operationOption], operationOption);
+    assertNoReservedParameterNames(overrideParams, "additionalParams");
     const additionalParams: querystring.ParsedUrlQuery = {};
 
     if (typeof relayState === "string" && relayState.length > 0) {
@@ -946,9 +994,7 @@ class SAML {
     return Object.assign(
       additionalParams,
       this.options.additionalParams,
-      operation === "logout"
-        ? this.options.additionalLogoutParams
-        : this.options.additionalAuthorizeParams,
+      this.options[operationOption],
       overrideParams ?? {},
     );
   }
@@ -966,15 +1012,11 @@ class SAML {
     legacyOptions?: AuthOptions,
   ): Promise<string> {
     const options = resolveAuthOptions(hostOrOptions, legacyOptions, "getAuthorizeUrlAsync");
-    const request = await this.generateAuthorizeRequestAsync(this.options.passive, false);
     const operation = "authorize";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      request,
-      null,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const request = await this.generateAuthorizeRequestAsync(this.options.passive, false);
+    return await this._requestToUrlAsync(request, null, operation, additionalParameters);
   }
 
   /**
@@ -992,6 +1034,10 @@ class SAML {
     const options = resolveAuthOptions(hostOrOptions, legacyOptions, "getAuthorizeMessageAsync");
     assertRequired(this.options.entryPoint, "entryPoint is required");
 
+    const operation = "authorize";
+    const overrideParams = options ? options.additionalParams || {} : {};
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+
     const request = await this.generateAuthorizeRequestAsync(this.options.passive, true);
     let buffer: Buffer;
     if (this.options.skipRequestCompression) {
@@ -1000,9 +1046,6 @@ class SAML {
       buffer = await deflateRawAsync(request);
     }
 
-    const operation = "authorize";
-    const overrideParams = options ? options.additionalParams || {} : {};
-    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
     const samlMessage: querystring.ParsedUrlQueryInput = { SAMLRequest: buffer.toString("base64") };
 
     Object.keys(additionalParameters).forEach((k) => {
@@ -1065,9 +1108,10 @@ class SAML {
     );
 
     const formInputs = Object.keys(samlMessage)
-      .map((k) => {
-        return '<input type="hidden" name="' + k + '" value="' + quoteattr(samlMessage[k]) + '" />';
-      })
+      .map(
+        (k) =>
+          `<input type="hidden" name="${quoteattr(k)}" value="${quoteattr(samlMessage[k])}" />`,
+      )
       .join("\r\n");
 
     return [
@@ -1096,15 +1140,11 @@ class SAML {
     RelayState: string,
     options: AuthOptions,
   ): Promise<string> {
-    const request = await this._generateLogoutRequest(user);
     const operation = "logout";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      request,
-      null,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const request = await this._generateLogoutRequest(user);
+    return await this._requestToUrlAsync(request, null, operation, additionalParameters);
   }
 
   getLogoutResponseUrl(
@@ -1125,15 +1165,11 @@ class SAML {
     options: AuthOptions,
     success: boolean,
   ): Promise<string> {
-    const response = this._generateLogoutResponse(samlLogoutRequest, success);
     const operation = "logout";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      null,
-      response,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const response = this._generateLogoutResponse(samlLogoutRequest, success);
+    return await this._requestToUrlAsync(null, response, operation, additionalParameters);
   }
 
   /**
@@ -1491,12 +1527,15 @@ class SAML {
    *
    * Call it with the raw query string of the request: still URL-encoded, without the leading `?`.
    * The message, its `RelayState` and its signature are all read from that string, and the
-   * message has to be signed.
+   * message has to be signed. Under `allowUnsignedRedirectLogout: true`, one with no `Signature`
+   * parameter is accepted with its contents unverified, and logs a warning under
+   * `NODE_DEBUG=node-saml`.
    *
    * @returns The profile of a `LogoutRequest`, or `null` for a `LogoutResponse`, and the
-   *   `RelayState` that was signed with the message.
-   * @throws If the signature is missing or does not verify, if the query string has two
-   *   candidates for one of the signed parameters, or if the message fails its own checks.
+   *   `RelayState` that was signed with the message, or that came with an unsigned one.
+   * @throws If the signature is missing and not allowed to be, or if a signature, even an empty
+   *   one, does not verify; if the query string has two candidates for one of the signed
+   *   parameters; or if the message fails its own checks.
    */
   validateRedirectAsync(
     ...args: [originalQuery: string] | [container: ParsedQs, originalQuery: string]
@@ -1517,16 +1556,34 @@ class SAML {
     const { container, originalQuery, parameters, legacy } = resolveRedirectArguments(
       originalQueryOrContainer,
       legacyOriginalQuery,
+      this.options.allowUnsignedRedirectLogout,
     );
     const { samlMessageType, samlMessage, signed } = parameters;
 
-    const data = Buffer.from(samlMessage, "base64");
-    const inflated = await inflateRawAsync(data);
+    // SAML bindings 3.4.4.1: the signature covers the encoded parameters.
+    // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
+    await this.hasValidSignatureForRedirect(container, originalQuery);
+
+    const { maxRedirectMessageBytes } = this.options;
+    let inflated: Buffer;
+    try {
+      inflated = await inflateRawAsync(Buffer.from(samlMessage, "base64"), {
+        maxOutputLength: maxRedirectMessageBytes,
+      });
+    } catch (err) {
+      if (
+        maxRedirectMessageBytes !== undefined &&
+        (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE"
+      ) {
+        throw new Error(
+          `The message is larger than maxRedirectMessageBytes (${maxRedirectMessageBytes})`,
+        );
+      }
+      throw err;
+    }
 
     const dom = await parseDomFromString(inflated.toString());
     const doc: XMLOutput = await parseXml2JsFromString(inflated);
-    // Before the checks below, so a signed response that fails them still retires its request.
-    await this.hasValidSignatureForRedirect(container, originalQuery);
     if (samlMessageType === "SAMLRequest") {
       this.verifyLogoutRequest(doc);
     } else {

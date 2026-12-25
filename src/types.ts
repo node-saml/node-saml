@@ -336,9 +336,24 @@ export interface SamlOptions extends Partial<SamlSigningOptions>, MandatorySamlO
   cacheProvider: CacheProvider;
 
   // Logout
+  /**
+   * Whether `validateRedirectAsync` accepts a `LogoutRequest` or `LogoutResponse` with no
+   * signature, with none of its contents authenticated. `true` is for an identity provider that
+   * does not sign them yet, as the Single Logout profile requires it to. `false` rejects them.
+   * When not set, `validateRedirectAsync(originalQuery)` rejects them and the deprecated
+   * `validateRedirectAsync(container, originalQuery)` accepts them.
+   * Removed in the next major version, which rejects an unsigned logout message on every path.
+   */
+  allowUnsignedRedirectLogout?: boolean;
   logoutUrl: string;
   additionalLogoutParams: Record<string, string>;
   logoutCallbackUrl?: string;
+  /**
+   * Largest `LogoutRequest` or `LogoutResponse` to accept over the HTTP-Redirect binding, in bytes
+   * after decompression. An integer from 1 to `buffer.constants.MAX_LENGTH`, which is the limit when
+   * this is not set.
+   */
+  maxRedirectMessageBytes?: number;
 
   // extras
   disableRequestAcsUrl: boolean;
@@ -425,6 +440,11 @@ export interface GenerateServiceProviderMetadataParams {
 }
 
 export type SamlConfig = Partial<SamlOptions> & MandatorySamlOptions;
+
+/** A `SamlConfig` in which `idpIssuer: false` chooses not to check the issuer. */
+export type SamlConstructorConfig = Omit<SamlConfig, "idpIssuer"> & {
+  idpIssuer?: string | false;
+};
 
 export interface Profile {
   issuer: string;
