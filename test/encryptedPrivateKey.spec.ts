@@ -17,7 +17,7 @@ const encryptedKey = crypto.createPrivateKey(readStatic("key.pem")).export({
 });
 
 describe("an encrypted private key, decrypted as README.md shows", function () {
-  const newSaml = (authnRequestBinding?: string) =>
+  const newSaml = () =>
     new SAML({
       callbackUrl: "https://sp.example.com/callback",
       issuer: "sp",
@@ -31,7 +31,6 @@ describe("an encrypted private key, decrypted as README.md shows", function () {
       digestAlgorithm: "sha256",
       signMetadata: true,
       skipRequestCompression: true,
-      authnRequestBinding,
     });
 
   const verifiedXml = async (xml: string) => {
@@ -55,7 +54,7 @@ describe("an encrypted private key, decrypted as README.md shows", function () {
   });
 
   it("signs a login request over the POST binding", async function () {
-    const { SAMLRequest } = await newSaml("HTTP-POST").getAuthorizeMessageAsync("");
+    const { SAMLRequest } = await newSaml().getAuthorizeMessageAsync("");
     const request = Buffer.from(String(SAMLRequest), "base64").toString();
 
     expect(await verifiedXml(request)).to.include("AuthnRequest");

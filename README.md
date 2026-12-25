@@ -925,8 +925,6 @@ Keep the passphrase in a different place from the key file, such as a secrets ma
 passphrase is missing or wrong, `createPrivateKey` throws an error, so the application does not
 start.
 
-You can prepare `decryptionPvk` in the same way.
-
 ### Configuration option `decryptionPvk`
 
 To decrypt encrypted assertions and encrypted name identifiers, provide the SP's private key via
@@ -946,6 +944,9 @@ Accepted formats:
 2. A single-line or multi-line private key in Base64, without the delimiter lines, read exactly as
    for `privateKey`: PKCS #8 or PKCS #1, whichever the data holds. Base64 that is neither is
    refused with an error naming `decryptionPvk`, before any decryption is attempted.
+
+If your key file is encrypted, decrypt the key as shown under
+[Encrypted private keys](#encrypted-private-keys).
 
 #### Preparing for the next major version
 
