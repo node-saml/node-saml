@@ -16,13 +16,12 @@ function typeCheck(source: string, extraOptions: string[] = []): string {
   try {
     const file = path.join(dir, "consumer.ts");
     fs.writeFileSync(file, source);
-    const { stdout } = spawnSync(
+    const { stdout, stderr, status } = spawnSync(
       process.execPath,
       [
         tscEntry,
         "--noEmit",
         "--strict",
-        ...extraOptions,
         "--target",
         "es2018",
         "--module",
@@ -32,10 +31,13 @@ function typeCheck(source: string, extraOptions: string[] = []): string {
         "--skipLibCheck",
         "--types",
         "node",
+        ...extraOptions,
         file,
       ],
       { cwd: repoRoot, encoding: "utf8" },
     );
+    expect(status, stdout + stderr).to.equal(stdout.includes("error TS") ? 2 : 0);
+    expect(stderr).to.equal("");
     return stdout;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -51,6 +53,30 @@ describe("published type surface", function () {
     // against the previous build.
     const build = spawnSync(process.execPath, [tscEntry], { cwd: repoRoot, encoding: "utf8" });
     expect(build.status, `tsc failed to build lib/:\n${build.stdout}`).to.equal(0);
+  });
+
+  it("checks the package root without dom in the consumer lib", function () {
+    const errors = typeCheck(
+      `
+        import { SAML } from ${packageEntry};
+        export type Provider = SAML;
+      `,
+      ["--lib", "es2018", "--skipLibCheck", "false"],
+    );
+
+    expect(errors).to.equal("");
+  });
+
+  it("checks the internal XML declarations without dom in the consumer lib", function () {
+    const errors = typeCheck(
+      `
+        import { parseDomFromString } from ${JSON.stringify(path.join(repoRoot, "lib", "xml"))};
+        export type Parsed = ReturnType<typeof parseDomFromString>;
+      `,
+      ["--lib", "es2018", "--skipLibCheck", "false"],
+    );
+
+    expect(errors).to.equal("");
   });
 
   // `SAML` is exported from the barrel, so an override's signature is part of the semver
