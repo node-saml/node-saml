@@ -718,6 +718,7 @@ class SAML {
 
     if (this.options.assertionConsumerServiceIndex != null) {
       // SAML core §3.4.1: the index excludes both the URL and ProtocolBinding.
+      // https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
       request["samlp:AuthnRequest"]["@AssertionConsumerServiceIndex"] =
         this.options.assertionConsumerServiceIndex;
       delete request["samlp:AuthnRequest"]["@ProtocolBinding"];
