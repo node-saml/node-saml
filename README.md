@@ -523,7 +523,8 @@ document is rejected.
 | `scoping`                        | —                                                                       | `Scoping` element contents; see below.                                                                                                                                                                              |
 
 Set `assertionConsumerServiceIndex` to select an ACS endpoint that is already registered with the IdP.
-Use an integer from `0` to `65535`. The request then contains `AssertionConsumerServiceIndex` and does
+Use an integer from `0` to `65535`. The constructor throws a `TypeError` for any other value, which
+includes a string such as `"1"`. The request then contains `AssertionConsumerServiceIndex` and does
 not contain `AssertionConsumerServiceURL` or `ProtocolBinding`, because
 [SAML core §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=49) does
 not permit them together. Set `callbackUrl` to the URL of the selected endpoint. The metadata that this

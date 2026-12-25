@@ -516,6 +516,15 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
     assertBooleanIfPresent(ctorOptions.allowUnsignedRedirectLogout);
+    const { assertionConsumerServiceIndex } = ctorOptions;
+    if (
+      assertionConsumerServiceIndex !== undefined &&
+      (!Number.isInteger(assertionConsumerServiceIndex) ||
+        assertionConsumerServiceIndex < 0 ||
+        assertionConsumerServiceIndex > 65535)
+    ) {
+      throw new TypeError("assertionConsumerServiceIndex must be an integer from 0 to 65535");
+    }
     const { maxRedirectMessageBytes } = ctorOptions;
     if (
       maxRedirectMessageBytes !== undefined &&
@@ -716,7 +725,7 @@ class SAML {
       request["samlp:AuthnRequest"]["@ForceAuthn"] = true;
     }
 
-    if (this.options.assertionConsumerServiceIndex != null) {
+    if (this.options.assertionConsumerServiceIndex !== undefined) {
       // SAML core §3.4.1: the index excludes both the URL and ProtocolBinding.
       // https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
       request["samlp:AuthnRequest"]["@AssertionConsumerServiceIndex"] =
