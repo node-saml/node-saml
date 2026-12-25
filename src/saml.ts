@@ -1,3 +1,4 @@
+import { constants } from "buffer";
 import * as crypto from "crypto";
 import { ParsedQs } from "qs";
 import * as querystring from "querystring";
@@ -512,6 +513,17 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
+    const { maxRedirectMessageBytes } = ctorOptions;
+    if (
+      maxRedirectMessageBytes !== undefined &&
+      (!Number.isInteger(maxRedirectMessageBytes) ||
+        maxRedirectMessageBytes < 1 ||
+        maxRedirectMessageBytes > constants.MAX_LENGTH)
+    ) {
+      throw new TypeError(
+        `maxRedirectMessageBytes must be an integer from 1 to ${constants.MAX_LENGTH}`,
+      );
+    }
     const { allowUnsignedRedirectLogout } = ctorOptions;
     assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
@@ -565,6 +577,7 @@ class SAML {
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
       allowUnsignedRedirectLogout,
+      maxRedirectMessageBytes,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",
@@ -1541,13 +1554,30 @@ class SAML {
     );
     const { samlMessageType, samlMessage, signed } = parameters;
 
-    const data = Buffer.from(samlMessage, "base64");
-    const inflated = await inflateRawAsync(data);
+    // SAML bindings 3.4.4.1: the signature covers the encoded parameters.
+    // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
+    await this.hasValidSignatureForRedirect(container, originalQuery);
+
+    const { maxRedirectMessageBytes } = this.options;
+    let inflated: Buffer;
+    try {
+      inflated = await inflateRawAsync(Buffer.from(samlMessage, "base64"), {
+        maxOutputLength: maxRedirectMessageBytes,
+      });
+    } catch (err) {
+      if (
+        maxRedirectMessageBytes !== undefined &&
+        (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE"
+      ) {
+        throw new Error(
+          `The message is larger than maxRedirectMessageBytes (${maxRedirectMessageBytes})`,
+        );
+      }
+      throw err;
+    }
 
     const dom = await parseDomFromString(inflated.toString());
     const doc: XMLOutput = await parseXml2JsFromString(inflated);
-    // Before the checks below, so a signed response that fails them still retires its request.
-    await this.hasValidSignatureForRedirect(container, originalQuery);
     if (samlMessageType === "SAMLRequest") {
       this.verifyLogoutRequest(doc);
     } else {

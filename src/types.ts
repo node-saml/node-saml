@@ -348,6 +348,12 @@ export interface SamlOptions extends Partial<SamlSigningOptions>, MandatorySamlO
   logoutUrl: string;
   additionalLogoutParams: Record<string, string>;
   logoutCallbackUrl?: string;
+  /**
+   * Largest `LogoutRequest` or `LogoutResponse` to accept over the HTTP-Redirect binding, in bytes
+   * after decompression. An integer from 1 to `buffer.constants.MAX_LENGTH`, which is the limit when
+   * this is not set.
+   */
+  maxRedirectMessageBytes?: number;
 
   // extras
   disableRequestAcsUrl: boolean;
