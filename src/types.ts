@@ -350,7 +350,7 @@ export interface SamlOptions extends Partial<SamlSigningOptions>, MandatorySamlO
   logoutCallbackUrl?: string;
   /**
    * Largest `LogoutRequest` or `LogoutResponse` to accept over the HTTP-Redirect binding, in bytes
-   * after decompression. When not set, only Node.js's own limit applies.
+   * after decompression. At most `buffer.constants.MAX_LENGTH`, the limit when this is not set.
    */
   maxRedirectMessageBytes?: number;
 

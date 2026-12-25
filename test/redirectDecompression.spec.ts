@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import { constants } from "buffer";
 import * as fs from "fs";
 import * as path from "path";
 import * as sinon from "sinon";
@@ -28,20 +29,31 @@ function unsignedQuery(data: Buffer): { encoded: string; query: string } {
 }
 
 describe("HTTP-Redirect decompression limits", function () {
-  it("rejects a limit that is not a positive integer", function () {
-    for (const maxRedirectMessageBytes of [
-      0,
-      -1,
-      1.5,
-      Infinity,
-      NaN,
-      "1024" as unknown as number,
-    ]) {
-      assert.throws(() => makeSaml({ maxRedirectMessageBytes }), {
+  it("rejects a limit that decompression can't use", function () {
+    const tooLarge = constants.MAX_LENGTH + 1;
+    for (const limit of [0, -1, 1.5, tooLarge, Infinity, NaN, "1024" as unknown as number]) {
+      assert.throws(() => makeSaml({ maxRedirectMessageBytes: limit }), {
         name: "TypeError",
-        message: "maxRedirectMessageBytes must be a positive safe integer",
+        message: `maxRedirectMessageBytes must be an integer from 1 to ${constants.MAX_LENGTH}`,
       });
     }
+  });
+
+  it("enforces a limit that comes from a getter on the config's class", async function () {
+    class Config {
+      callbackUrl = "http://localhost/saml/consume";
+      issuer = "onesaml_login";
+      idpCert = cert;
+      get maxRedirectMessageBytes() {
+        return 1024;
+      }
+    }
+    const { encoded, query } = unsignedQuery(Buffer.alloc(128 * 1024, 0x41));
+
+    await assert.rejects(
+      new SAML(new Config()).validateRedirectAsync({ SAMLRequest: encoded }, query),
+      { message: "The message is larger than maxRedirectMessageBytes (1024)" },
+    );
   });
 
   it("rejects invalid signatures before decoding invalid DEFLATE data", async function () {
@@ -77,20 +89,25 @@ describe("HTTP-Redirect decompression limits", function () {
     );
   });
 
-  it("accepts a signed message exactly at the configured inflated byte limit", async function () {
-    const clock = sinon.useFakeTimers({
-      now: Date.parse("2018-04-11T14:08:00Z"),
-      toFake: ["Date"],
+  for (const [name, maxRedirectMessageBytes] of [
+    ["exactly at the limit", inflatedFixture.length],
+    ["under the largest limit allowed", constants.MAX_LENGTH],
+  ] as const) {
+    it(`accepts a signed message ${name}`, async function () {
+      const clock = sinon.useFakeTimers({
+        now: Date.parse("2018-04-11T14:08:00Z"),
+        toFake: ["Date"],
+      });
+      try {
+        const result = await makeSaml({ maxRedirectMessageBytes }).validateRedirectAsync(
+          fixture.originalQuery,
+        );
+        assert.strictEqual(result.profile?.ID, "_8f0effde308adfb6ae7f1e29b414957fc320f5636f");
+      } finally {
+        clock.restore();
+      }
     });
-    try {
-      const result = await makeSaml({
-        maxRedirectMessageBytes: inflatedFixture.length,
-      }).validateRedirectAsync(fixture.originalQuery);
-      assert.strictEqual(result.profile?.ID, "_8f0effde308adfb6ae7f1e29b414957fc320f5636f");
-    } finally {
-      clock.restore();
-    }
-  });
+  }
 
   it("rejects the same signed message one byte below its inflated size", async function () {
     const limit = inflatedFixture.length - 1;

@@ -1,3 +1,4 @@
+import { constants } from "buffer";
 import * as crypto from "crypto";
 import { ParsedQs } from "qs";
 import * as querystring from "querystring";
@@ -512,12 +513,16 @@ class SAML {
     assertBooleanIfPresent(ctorOptions.wantAuthnResponseSigned);
     assertBooleanIfPresent(ctorOptions.signMetadata);
     assertBooleanIfPresent(ctorOptions.rejectReplayedAssertions);
+    const { maxRedirectMessageBytes } = ctorOptions;
     if (
-      ctorOptions.maxRedirectMessageBytes !== undefined &&
-      (!Number.isSafeInteger(ctorOptions.maxRedirectMessageBytes) ||
-        ctorOptions.maxRedirectMessageBytes <= 0)
+      maxRedirectMessageBytes !== undefined &&
+      (!Number.isInteger(maxRedirectMessageBytes) ||
+        maxRedirectMessageBytes < 1 ||
+        maxRedirectMessageBytes > constants.MAX_LENGTH)
     ) {
-      throw new TypeError("maxRedirectMessageBytes must be a positive safe integer");
+      throw new TypeError(
+        `maxRedirectMessageBytes must be an integer from 1 to ${constants.MAX_LENGTH}`,
+      );
     }
     const { allowUnsignedRedirectLogout } = ctorOptions;
     assertBooleanIfPresent(allowUnsignedRedirectLogout);
@@ -572,6 +577,7 @@ class SAML {
           keyExpirationPeriodMs: ctorOptions.requestIdExpirationPeriodMs,
         }),
       allowUnsignedRedirectLogout,
+      maxRedirectMessageBytes,
       logoutUrl: ctorOptions.logoutUrl ?? ctorOptions.entryPoint ?? "", // Default to Entry Point
       signatureAlgorithm: ctorOptions.signatureAlgorithm ?? "sha1",
       authnRequestBinding: ctorOptions.authnRequestBinding ?? "HTTP-Redirect",
