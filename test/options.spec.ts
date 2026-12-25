@@ -100,6 +100,24 @@ describe("options read from a getter", function () {
     });
   }
 
+  it("uses the config's own undefined over a value from its class, and reads it once", function () {
+    let reads = 0;
+    const config = Object.defineProperty(
+      withGetter("idpIssuer", () => "idp", "class"),
+      "idpIssuer",
+      {
+        get: () => {
+          reads += 1;
+          return undefined;
+        },
+        enumerable: true,
+      },
+    );
+
+    expect(new SAML(config).options.idpIssuer).to.equal(undefined);
+    expect(reads).to.equal(1);
+  });
+
   it("rejects a message from another issuer when the config's class has the idpIssuer", async function () {
     const message = zlib.deflateRawSync(
       '<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ' +
