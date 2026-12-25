@@ -918,7 +918,12 @@ const privateKey = createPrivateKey({
   passphrase: process.env.PRIVATE_KEY_PASSPHRASE,
 }).export({ type: "pkcs8", format: "pem" });
 
-const saml = new SAML({ ...options, privateKey });
+const saml = new SAML({
+  ...options,
+  privateKey,
+  signatureAlgorithm: "sha256",
+  digestAlgorithm: "sha256",
+});
 ```
 
 Keep the passphrase in a different place from the key file, such as a secrets manager. If the
@@ -946,7 +951,7 @@ Accepted formats:
    refused with an error naming `decryptionPvk`, before any decryption is attempted.
 
 If your key file is encrypted, decrypt the key as shown under
-[Encrypted private keys](#encrypted-private-keys).
+[Encrypted private keys](#encrypted-private-keys). Then set `decryptionPvk` to the result.
 
 #### Preparing for the next major version
 
