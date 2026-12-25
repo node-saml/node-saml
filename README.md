@@ -84,6 +84,9 @@ const saml = new SAML({
   issuer: "https://sp.example.com/metadata",
   idpCert: fs.readFileSync("./idp-signing-cert.pem", "utf-8"),
 
+  // Accept only messages from this IdP. This is its entity ID, from its metadata.
+  idpIssuer: "https://idp.example.com/metadata",
+
   // Where to send the user to authenticate
   entryPoint: "https://idp.example.com/sso",
 
@@ -108,14 +111,14 @@ class, such as a getter. Versions before 5.3.0 ignored many inherited options. I
 inherits `idpIssuer`, node-saml now checks the issuer. If it inherits `privateKey`, node-saml now
 signs requests.
 
-In TypeScript, the constructor takes a `SamlConfig` and `saml.options` is a `SamlOptions`. Both are
-exported from the package root, and so is every other type the package's API uses: `Profile`,
-`CacheProvider`, `CacheItem`, `InMemoryCacheProvider` and its `CacheProviderOptions`,
-`ValidateInResponseTo`, `RacComparison`, `SignatureAlgorithm`, `SamlSigningOptions`,
-`SamlScopingConfig`, `SamlIDPListConfig`, `SamlIDPEntryConfig`, `IdpCertCallback`, `AuthOptions`,
-`MandatorySamlOptions`, `SamlStatusError`, `GenerateServiceProviderMetadataParams`, and the XML types
-that `SAML`'s protected methods use: `XMLOutput`, `XmlJsObject`, `AudienceRestrictionXML`,
-`XMLObject`, and `XMLValue`.
+In TypeScript, the constructor takes a `SamlConstructorConfig`. It accepts any `SamlConfig`, and
+also `idpIssuer: false`. `saml.options` is a `SamlOptions`. All three are exported from the package
+root, and so is every other type the package's API uses: `Profile`, `CacheProvider`, `CacheItem`,
+`InMemoryCacheProvider` and its `CacheProviderOptions`, `ValidateInResponseTo`, `RacComparison`,
+`SignatureAlgorithm`, `SamlSigningOptions`, `SamlScopingConfig`, `SamlIDPListConfig`,
+`SamlIDPEntryConfig`, `IdpCertCallback`, `AuthOptions`, `MandatorySamlOptions`, `SamlStatusError`,
+`GenerateServiceProviderMetadataParams`, and the XML types that `SAML`'s protected methods use:
+`XMLOutput`, `XmlJsObject`, `AudienceRestrictionXML`, `XMLObject`, and `XMLValue`.
 
 Import from the package root only. The compiled modules under `lib/` are internal: nothing there is
 part of the API unless the root exports it. The next major version closes that path, so a deep
@@ -479,14 +482,19 @@ check is accepted. Run with `NODE_DEBUG=node-saml` to be told when one arrives, 
 
 ### Response validation
 
-| Option                     | Default | Description                                                                                                                                                                           |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wantAssertionsSigned`     | `true`  | Require the assertion itself to be signed, and advertise `WantAssertionsSigned="true"` in the metadata.                                                                               |
-| `wantAuthnResponseSigned`  | `true`  | Require the response to be signed at the top level, not only at the assertion.                                                                                                        |
-| `acceptedClockSkewMs`      | `0`     | Tolerance in milliseconds when checking `NotBefore` and `NotOnOrAfter`. `-1` disables those checks entirely.                                                                          |
-| `maxAssertionAgeMs`        | `0`     | Reject an assertion older than this, measured from its `IssueInstant`. `0` means no limit beyond `NotOnOrAfter`. When set and stricter than `NotOnOrAfter`, this wins.                |
-| `rejectReplayedAssertions` | `false` | Reject an assertion whose ID has been received before. See [Replayed assertions](#replayed-assertions).                                                                               |
-| `idpIssuer`                | —       | If set, it must match the `Issuer` of the assertion, of logout messages, and of a signed `Response` that has one. For ADFS this looks like `https://acme_tools.windows.net/deadbeef`. |
+| Option                     | Default | Description                                                                                                                                                                                                                                          |
+| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wantAssertionsSigned`     | `true`  | Require the assertion itself to be signed, and advertise `WantAssertionsSigned="true"` in the metadata.                                                                                                                                              |
+| `wantAuthnResponseSigned`  | `true`  | Require the response to be signed at the top level, not only at the assertion.                                                                                                                                                                       |
+| `acceptedClockSkewMs`      | `0`     | Tolerance in milliseconds when checking `NotBefore` and `NotOnOrAfter`. `-1` disables those checks entirely.                                                                                                                                         |
+| `maxAssertionAgeMs`        | `0`     | Reject an assertion older than this, measured from its `IssueInstant`. `0` means no limit beyond `NotOnOrAfter`. When set and stricter than `NotOnOrAfter`, this wins.                                                                               |
+| `rejectReplayedAssertions` | `false` | Reject an assertion whose ID has been received before. See [Replayed assertions](#replayed-assertions).                                                                                                                                              |
+| `idpIssuer`                | —       | The IdP's entity ID. It must match the `Issuer` of the assertion, of logout messages, and of a signed `Response` that has one. `false` turns this check off; see the note below. For ADFS this looks like `https://acme_tools.windows.net/deadbeef`. |
+
+> **Set `idpIssuer`.** Some IdPs sign for more than one issuer with the same key. Without `idpIssuer`,
+> node-saml accepts a message from any of them. The next major version requires this option. Until
+> then, node-saml logs a warning under `NODE_DEBUG=node-saml` when it is not set. Use `false` only if
+> the IdP uses its key for one issuer only.
 
 Turning both `wantAssertionsSigned` and `wantAuthnResponseSigned` off does not turn signature
 checking off: either the response or the assertion still has to carry a valid signature, or the
@@ -719,8 +727,8 @@ explain rejections that might otherwise look overly strict:
 - **Validation fails closed.** Decrypted content is not trusted content: an `EncryptedAssertion` is
   decrypted and then still has to have its signature verified. Timestamps, audience, issuer, and
   `InResponseTo` are security controls rather than conveniences — an option that switches one off
-  (`audience: false`, `acceptedClockSkewMs: -1`) is removing a control, so make that choice
-  deliberately.
+  (`audience: false`, `idpIssuer: false`, `acceptedClockSkewMs: -1`) is removing a control, so make
+  that choice deliberately.
 
 ### Subclassing `SAML`
 

@@ -441,6 +441,11 @@ export interface GenerateServiceProviderMetadataParams {
 
 export type SamlConfig = Partial<SamlOptions> & MandatorySamlOptions;
 
+/** A `SamlConfig` in which `idpIssuer: false` chooses not to check the issuer. */
+export type SamlConstructorConfig = Omit<SamlConfig, "idpIssuer"> & {
+  idpIssuer?: string | false;
+};
+
 export interface Profile {
   issuer: string;
   sessionIndex?: string;
