@@ -527,7 +527,8 @@ Use an integer from `0` to `65535`. The constructor throws a `TypeError` for any
 includes a string such as `"1"`. The request then contains `AssertionConsumerServiceIndex` and does
 not contain `AssertionConsumerServiceURL` or `ProtocolBinding`, because
 [SAML core §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=49) does
-not permit them together. Set `callbackUrl` to the URL of the selected endpoint. The metadata that this
+not permit them together. Select an endpoint that is registered with the
+HTTP-POST binding, and set `callbackUrl` to its URL. The metadata that this
 library generates always gives `callbackUrl` the index `1`.
 
 `scoping` implements [SAML core §3.4.1.2, `<Scoping>`](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf):
