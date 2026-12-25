@@ -84,6 +84,9 @@ const saml = new SAML({
   issuer: "https://sp.example.com/metadata",
   idpCert: fs.readFileSync("./idp-signing-cert.pem", "utf-8"),
 
+  // Accept only messages from this IdP. This is its entity ID, from its metadata.
+  idpIssuer: "https://idp.example.com/metadata",
+
   // Where to send the user to authenticate
   entryPoint: "https://idp.example.com/sso",
 
@@ -103,14 +106,19 @@ option, and so does passing a non-boolean to an option that gates behavior — f
 `"false"`. All of this happens in the constructor, so a misconfiguration surfaces at startup rather
 than in the middle of someone's login.
 
-In TypeScript, the constructor takes a `SamlConfig` and `saml.options` is a `SamlOptions`. Both are
-exported from the package root, and so is every other type the package's API uses: `Profile`,
-`CacheProvider`, `CacheItem`, `InMemoryCacheProvider` and its `CacheProviderOptions`,
-`ValidateInResponseTo`, `RacComparison`, `SignatureAlgorithm`, `SamlSigningOptions`,
-`SamlScopingConfig`, `SamlIDPListConfig`, `SamlIDPEntryConfig`, `IdpCertCallback`, `AuthOptions`,
-`MandatorySamlOptions`, `SamlStatusError`, `GenerateServiceProviderMetadataParams`, and the XML types
-that `SAML`'s protected methods use: `XMLOutput`, `XmlJsObject`, `AudienceRestrictionXML`,
-`XMLObject`, and `XMLValue`.
+The constructor reads each option one time. This includes an option that a config inherits from its
+class, such as a getter. Versions before 5.3.0 ignored many inherited options. If your config
+inherits `idpIssuer`, node-saml now checks the issuer. If it inherits `privateKey`, node-saml now
+signs requests.
+
+In TypeScript, the constructor takes a `SamlConstructorConfig`. It accepts any `SamlConfig`, and
+also `idpIssuer: false`. `saml.options` is a `SamlOptions`. All three are exported from the package
+root, and so is every other type the package's API uses: `Profile`, `CacheProvider`, `CacheItem`,
+`InMemoryCacheProvider` and its `CacheProviderOptions`, `ValidateInResponseTo`, `RacComparison`,
+`SignatureAlgorithm`, `SamlSigningOptions`, `SamlScopingConfig`, `SamlIDPListConfig`,
+`SamlIDPEntryConfig`, `IdpCertCallback`, `AuthOptions`, `MandatorySamlOptions`, `SamlStatusError`,
+`GenerateServiceProviderMetadataParams`, and the XML types that `SAML`'s protected methods use:
+`XMLOutput`, `XmlJsObject`, `AudienceRestrictionXML`, `XMLObject`, and `XMLValue`.
 
 Import from the package root only. The compiled modules under `lib/` are internal: nothing there is
 part of the API unless the root exports it. The next major version closes that path, so a deep
@@ -143,7 +151,9 @@ res.redirect(url);
 
 `relayState` is echoed back by the IdP and is omitted from the request when it is an empty string.
 `options` is an `AuthOptions`, whose `additionalParams` override anything set by
-`additionalParams`/`additionalAuthorizeParams` in the constructor.
+`additionalParams`/`additionalAuthorizeParams` in the constructor. None of these can set
+`SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`, which carry the message and its signature;
+naming one throws a `TypeError`.
 
 The URL never carries an empty `RelayState`, because identity providers differ on whether a
 signature covers one. A `RelayState` of `""` in `additionalParams` means "send none", even when
@@ -176,6 +186,7 @@ fallback button for browsers without JavaScript.
 
 If you would rather build the form yourself, `getAuthorizeMessageAsync(relayState, options)`
 returns the message as a plain object of form fields (`SAMLRequest` plus any additional parameters).
+Escape each field's name as well as its value when you write it into HTML.
 
 ### Validate the response
 
@@ -352,9 +363,10 @@ rejected, and so is a message with no `Signature`.
 > `allowUnsignedRedirectLogout: true` accepts an unsigned one, with none of its contents
 > authenticated: the issuer and the timestamps are read from the same bytes the sender wrote, so
 > `idpIssuer` only checks a value the sender chose, and the `relayState` returned is whatever the
-> sender wrote. Run with `NODE_DEBUG=node-saml` to be told when one is accepted. A message that
-> comes with a `Signature`, even an empty one, still has to verify, and the checks above still
-> apply. The next major version removes the option and rejects an unsigned logout message on every
+> sender wrote. Set `maxRedirectMessageBytes` as well, since anyone can then send a small message that
+> decompresses to a huge one. Run with `NODE_DEBUG=node-saml` to be told when one is accepted. A
+> message that comes with a `Signature`, even an empty one, still has to verify, and the checks above
+> still apply. The next major version removes the option and rejects an unsigned logout message on every
 > path. The POST binding is unaffected: `validatePostRequestAsync` and `validatePostResponseAsync`
 > always require a logout message to be signed.
 
@@ -470,14 +482,19 @@ check is accepted. Run with `NODE_DEBUG=node-saml` to be told when one arrives, 
 
 ### Response validation
 
-| Option                     | Default | Description                                                                                                                                                                           |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wantAssertionsSigned`     | `true`  | Require the assertion itself to be signed, and advertise `WantAssertionsSigned="true"` in the metadata.                                                                               |
-| `wantAuthnResponseSigned`  | `true`  | Require the response to be signed at the top level, not only at the assertion.                                                                                                        |
-| `acceptedClockSkewMs`      | `0`     | Tolerance in milliseconds when checking `NotBefore` and `NotOnOrAfter`. `-1` disables those checks entirely.                                                                          |
-| `maxAssertionAgeMs`        | `0`     | Reject an assertion older than this, measured from its `IssueInstant`. `0` means no limit beyond `NotOnOrAfter`. When set and stricter than `NotOnOrAfter`, this wins.                |
-| `rejectReplayedAssertions` | `false` | Reject an assertion whose ID has been received before. See [Replayed assertions](#replayed-assertions).                                                                               |
-| `idpIssuer`                | —       | If set, it must match the `Issuer` of the assertion, of logout messages, and of a signed `Response` that has one. For ADFS this looks like `https://acme_tools.windows.net/deadbeef`. |
+| Option                     | Default | Description                                                                                                                                                                                                                                          |
+| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wantAssertionsSigned`     | `true`  | Require the assertion itself to be signed, and advertise `WantAssertionsSigned="true"` in the metadata.                                                                                                                                              |
+| `wantAuthnResponseSigned`  | `true`  | Require the response to be signed at the top level, not only at the assertion.                                                                                                                                                                       |
+| `acceptedClockSkewMs`      | `0`     | Tolerance in milliseconds when checking `NotBefore` and `NotOnOrAfter`. `-1` disables those checks entirely.                                                                                                                                         |
+| `maxAssertionAgeMs`        | `0`     | Reject an assertion older than this, measured from its `IssueInstant`. `0` means no limit beyond `NotOnOrAfter`. When set and stricter than `NotOnOrAfter`, this wins.                                                                               |
+| `rejectReplayedAssertions` | `false` | Reject an assertion whose ID has been received before. See [Replayed assertions](#replayed-assertions).                                                                                                                                              |
+| `idpIssuer`                | —       | The IdP's entity ID. It must match the `Issuer` of the assertion, of logout messages, and of a signed `Response` that has one. `false` turns this check off; see the note below. For ADFS this looks like `https://acme_tools.windows.net/deadbeef`. |
+
+> **Set `idpIssuer`.** Some IdPs sign for more than one issuer with the same key. Without `idpIssuer`,
+> node-saml accepts a message from any of them. The next major version requires this option. Until
+> then, node-saml logs a warning under `NODE_DEBUG=node-saml` when it is not set. Use `false` only if
+> the IdP uses its key for one issuer only.
 
 Turning both `wantAssertionsSigned` and `wantAuthnResponseSigned` off does not turn signature
 checking off: either the response or the assertion still has to carry a valid signature, or the
@@ -497,22 +514,20 @@ document is rejected.
 | `passive`                        | `false`                                                                 | Ask the IdP not to take visible control of the user interface. See the `NoPassive` case in [Validate the response](#validate-the-response).                                                                         |
 | `providerName`                   | —                                                                       | Human-readable name of the requester, for the presenter's user agent or the IdP.                                                                                                                                    |
 | `attributeConsumingServiceIndex` | —                                                                       | Tells the IdP which attribute set to attach to the response ([background](http://blog.aniljohn.com/2014/01/data-minimization-front-channel-saml-attribute-requests.html)).                                          |
-| `assertionConsumerServiceIndex`  | —                                                                       | Select a pre-registered ACS endpoint by index; see below.                                                                                                                                                           |
-| `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request. Does not suppress `assertionConsumerServiceIndex`.                                                                                                |
+| `assertionConsumerServiceIndex`  | —                                                                       | Tells the IdP which registered ACS endpoint to send the response to; see below.                                                                                                                                     |
+| `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request.                                                                                                                                                   |
 | `skipRequestCompression`         | `false`                                                                 | Send the request uncompressed instead of DEFLATE-compressed.                                                                                                                                                        |
 | `authnRequestBinding`            | `"HTTP-Redirect"`                                                       | Recorded on the instance for consumers such as `passport-saml` to act on. Within this library the binding follows from the method you call — `getAuthorizeUrlAsync` for Redirect, `getAuthorizeFormAsync` for POST. |
-| `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request.                                                                                                                                                                   |
-| `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only.                                                                                                                                                                  |
+| `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                               |
+| `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                              |
 | `scoping`                        | —                                                                       | `Scoping` element contents; see below.                                                                                                                                                                              |
 
-Set `assertionConsumerServiceIndex` to a number from `0` to `65535` to select an ACS endpoint
-already registered with the IdP. Non-integers and values outside that range throw a `TypeError`
-at construction. Following [SAML core §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=49),
-this emits `AssertionConsumerServiceIndex` instead of both `AssertionConsumerServiceURL` and
-`ProtocolBinding`, regardless of `disableRequestAcsUrl`. Omitting the option preserves the existing
-request format. It is independent of `attributeConsumingServiceIndex`, which selects attributes.
-`callbackUrl` remains required and should match the registered endpoint; this option does not
-change the generated metadata's ACS endpoint or its index of `1`.
+Set `assertionConsumerServiceIndex` to select an ACS endpoint that is already registered with the IdP.
+Use an integer from `0` to `65535`. The request then contains `AssertionConsumerServiceIndex` and does
+not contain `AssertionConsumerServiceURL` or `ProtocolBinding`, because
+[SAML core §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=49) does
+not permit them together. Set `callbackUrl` to the URL of the selected endpoint. The metadata that this
+library generates always gives `callbackUrl` the index `1`.
 
 `scoping` implements [SAML core §3.4.1.2, `<Scoping>`](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf):
 
@@ -564,12 +579,13 @@ See [InResponseTo validation](#inresponseto-validation) below for what this prot
 
 ### Logout
 
-| Option                        | Default      | Description                                                                                                                                                                                                                                                                                     |
-| ----------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                             |
-| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only.                                                                                                                                                                                                                                                 |
-| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                               |
-| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding, unauthenticated. When not set, `validateRedirectAsync(originalQuery)` rejects one and the deprecated form accepts one. Removed in the next major version. See [Single logout](#single-logout-slo). |
+| Option                        | Default      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                                                                                                                                                                                                                                                                                                              |
+| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding, unauthenticated. When not set, `validateRedirectAsync(originalQuery)` rejects one and the deprecated form accepts one. Removed in the next major version. See [Single logout](#single-logout-slo).                                                                                                                                                                                                  |
+| `maxRedirectMessageBytes`     | —            | Largest `LogoutRequest` or `LogoutResponse` to accept over the Redirect binding, in bytes after decompression. From `1` to `buffer.constants.MAX_LENGTH`, which depends on the Node.js version and is the limit when this is not set. Logout messages are usually well under a few kilobytes, so `65536` leaves plenty of room; too low a limit rejects real ones. A signature is checked before decompression, so this limits what your IdP can send, and unsigned messages if you accept them. |
 
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then
@@ -719,8 +735,8 @@ explain rejections that might otherwise look overly strict:
 - **Validation fails closed.** Decrypted content is not trusted content: an `EncryptedAssertion` is
   decrypted and then still has to have its signature verified. Timestamps, audience, issuer, and
   `InResponseTo` are security controls rather than conveniences — an option that switches one off
-  (`audience: false`, `acceptedClockSkewMs: -1`) is removing a control, so make that choice
-  deliberately.
+  (`audience: false`, `idpIssuer: false`, `acceptedClockSkewMs: -1`) is removing a control, so make
+  that choice deliberately.
 
 ### Subclassing `SAML`
 
@@ -759,15 +775,9 @@ check.
 `validateSignature()`, which doesn't. Like everything under `lib/`, neither is part of the API: the
 next major version closes the path to both, and removes `validateSignature()`.
 
-To validate a SAML message, use the `SAML` methods above, which apply every check in this section.
-To verify other signed XML, use `xml-crypto` directly, and read the signed content from
-`getSignedReferences()` rather than from the document you passed in, as its
-[Verifying Xml documents](https://github.com/node-saml/xml-crypto#verifying-xml-documents) section
-shows. `validateSignature()` reports only that a signature verified, which leaves you to find the
-signed content somewhere else, and an attacker controls the difference between what verified and
-what you then read. That is an XML signature wrapping attack. `xml-crypto` doesn't apply the
-SAML-specific checks listed above, such as requiring a signature's reference to point at the
-signature's own parent, so add any your documents need:
+To validate a SAML message, use `validatePostResponseAsync`, `validatePostRequestAsync` or
+`validateRedirectAsync`. Each one applies the checks for its binding and message type. See [Validate
+the response](#validate-the-response) and [Single logout](#single-logout-slo).
 
 ```javascript
 // deprecated: `dom` is the document as received, not the part the signature covered
@@ -776,14 +786,20 @@ if (validateSignature(xml, dom.documentElement, pemFiles)) {
 }
 
 // use this instead
-const sig = new SignedXml({ publicCert });
-sig.loadSignature(signatureElement);
-if (!sig.checkSignature(xml)) {
-  throw new Error("Invalid signature");
-}
-
-readTheProfileFrom(new DOMParser().parseFromString(sig.getSignedReferences()[0], "text/xml"));
+const { profile } = await saml.validatePostResponseAsync(req.body);
 ```
+
+These methods build the profile they return from what a signature covered, except for an unsigned
+logout message accepted over the Redirect binding (see [Single logout](#single-logout-slo)). The
+deprecated `Profile.getSamlResponseXml()` is not built that way: it returns the response as
+received. After a successful login, read the verified assertion with the profile's
+`getAssertionXml()` or `getAssertion()`. A logout has no assertion.
+
+`validateSignature()` reports only that a signature verified, which leaves you to find the signed
+content somewhere else, and an attacker controls the difference between what verified and what you
+then read. That is an XML signature wrapping attack.
+
+Node-SAML has no replacement for signed XML that is not a SAML message.
 
 ### Configuration option `signatureAlgorithm`
 
@@ -896,6 +912,32 @@ Accepted formats:
    RSA key (`RSA PRIVATE KEY`). Base64 that is neither, such as a certificate or a public key, is
    refused with an error naming `privateKey`.
 
+#### Encrypted private keys
+
+Node-SAML does not decrypt a private key. If your key file is encrypted, decrypt the key in memory
+when your application starts. Do not save the decrypted key to disk.
+
+```javascript
+const { createPrivateKey } = require("node:crypto");
+const fs = require("node:fs");
+
+const privateKey = createPrivateKey({
+  key: fs.readFileSync("./encrypted-private-key.pem"),
+  passphrase: process.env.PRIVATE_KEY_PASSPHRASE,
+}).export({ type: "pkcs8", format: "pem" });
+
+const saml = new SAML({
+  ...options,
+  privateKey,
+  signatureAlgorithm: "sha256",
+  digestAlgorithm: "sha256",
+});
+```
+
+Keep the passphrase in a different place from the key file, such as a secrets manager. If the
+passphrase is missing or wrong, `createPrivateKey` throws an error, so the application does not
+start.
+
 ### Configuration option `decryptionPvk`
 
 To decrypt encrypted assertions and encrypted name identifiers, provide the SP's private key via
@@ -915,6 +957,9 @@ Accepted formats:
 2. A single-line or multi-line private key in Base64, without the delimiter lines, read exactly as
    for `privateKey`: PKCS #8 or PKCS #1, whichever the data holds. Base64 that is neither is
    refused with an error naming `decryptionPvk`, before any decryption is attempted.
+
+If your key file is encrypted, decrypt the key as shown under
+[Encrypted private keys](#encrypted-private-keys). Then set `decryptionPvk` to the result.
 
 #### Preparing for the next major version
 
@@ -1227,7 +1272,7 @@ what a review looks for. For questions rather than bugs, start in
 [Discussions](https://github.com/node-saml/node-saml/discussions).
 
 When a change follows the SAML specification, link the relevant part. Start from the
-[OASIS SAML 2.0 standards](https://www.oasis-open.org/standards#samlv2.0).
+[OASIS SAML 2.0 standards](https://www.oasis-open.org/standard/saml/).
 
 ## Changelog
 

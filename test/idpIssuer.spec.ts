@@ -3,7 +3,7 @@ import * as path from "path";
 import * as util from "util";
 import * as xmlenc from "xml-encryption";
 import { expect } from "chai";
-import { SAML, SamlConfig, ValidateInResponseTo } from "../src";
+import { SAML, SamlConstructorConfig, ValidateInResponseTo } from "../src";
 import { signXml } from "../src/xml";
 
 const encryptXml = util.promisify(xmlenc.encrypt);
@@ -69,7 +69,7 @@ function message({
   return { [parameter]: Buffer.from(signed ? sign(xml, element) : xml).toString("base64") };
 }
 
-function newSaml(config: Partial<SamlConfig> = {}): SAML {
+function newSaml(config: Partial<SamlConstructorConfig> = {}): SAML {
   return new SAML({
     callbackUrl,
     idpCert,
@@ -92,6 +92,22 @@ describe("idpIssuer on a login response", function () {
     const { profile } = await newSaml().validatePostResponseAsync(message());
 
     expect(profile?.issuer).to.equal("idp");
+  });
+
+  it("accepts one from any issuer when idpIssuer is false", async () => {
+    const received = message({ issuers: ["another-idp"], content: assertion(["another-idp"]) });
+
+    const { profile } = await newSaml({ idpIssuer: false }).validatePostResponseAsync(received);
+
+    expect(profile?.issuer).to.equal("another-idp");
+  });
+
+  it('rejects one when idpIssuer is the string "false"', async () => {
+    const saml = newSaml({ idpIssuer: "false" });
+
+    expect(await outcome(saml.validatePostResponseAsync(message()))).to.equal(
+      "Unknown SAML issuer. Expected: false Received: idp",
+    );
   });
 
   it("rejects one whose assertion is from another issuer", async () => {

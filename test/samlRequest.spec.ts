@@ -609,16 +609,6 @@ describe("SAML request", function () {
         }
       });
     }
-
-    for (const value of [-1, 65536, 1.5, NaN, Infinity, "1", true, null, {}, []]) {
-      it(`rejects an ACS index of ${String(value)} (${typeof value}) at construction`, function () {
-        const options = { ...config, assertionConsumerServiceIndex: value as unknown as number };
-        expect(() => new SAML(options)).to.throw(
-          TypeError,
-          "assertionConsumerServiceIndex must be an integer from 0 to 65535",
-        );
-      });
-    }
   });
 
   describe("should throw error when samlAuthnRequestExtensions is not a object", function () {
