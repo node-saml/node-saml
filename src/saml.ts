@@ -297,6 +297,15 @@ const deflateRawAsync = util.promisify(zlib.deflateRaw);
 
 const redirectParameterNames = ["SAMLRequest", "SAMLResponse", "RelayState", "SigAlg", "Signature"];
 
+const reservedParameterNames = redirectParameterNames.filter((name) => name !== "RelayState");
+
+function assertNoReservedParameterNames(parameters: object | undefined, source: string): void {
+  const name = Object.keys(parameters ?? {}).find((key) => reservedParameterNames.includes(key));
+  if (name !== undefined) {
+    throw new TypeError(`${source} cannot set ${name}, which node-saml sets itself`);
+  }
+}
+
 // For a parameter a caller supplies: null and undefined mean it was not given, and "" or [] that
 // it is empty.
 const hasValue = <T>(value: T | null | undefined): value is T =>
@@ -506,6 +515,13 @@ class SAML {
     const { allowUnsignedRedirectLogout } = ctorOptions;
     assertBooleanIfPresent(allowUnsignedRedirectLogout);
     assertValidAttributeConsumingServices(ctorOptions.metadataAttributeConsumingServices);
+    for (const option of [
+      "additionalParams",
+      "additionalAuthorizeParams",
+      "additionalLogoutParams",
+    ] as const) {
+      assertNoReservedParameterNames(ctorOptions[option], option);
+    }
     if (isValidSamlSigningOptions(ctorOptions)) {
       algorithms.assertDigestAlgorithmChosen(
         ctorOptions.signatureAlgorithm,
@@ -945,6 +961,11 @@ class SAML {
     operation: "authorize" | "logout",
     overrideParams?: querystring.ParsedUrlQuery,
   ): querystring.ParsedUrlQuery {
+    const operationOption =
+      operation === "logout" ? "additionalLogoutParams" : "additionalAuthorizeParams";
+    assertNoReservedParameterNames(this.options.additionalParams, "additionalParams");
+    assertNoReservedParameterNames(this.options[operationOption], operationOption);
+    assertNoReservedParameterNames(overrideParams, "additionalParams");
     const additionalParams: querystring.ParsedUrlQuery = {};
 
     if (typeof relayState === "string" && relayState.length > 0) {
@@ -954,9 +975,7 @@ class SAML {
     return Object.assign(
       additionalParams,
       this.options.additionalParams,
-      operation === "logout"
-        ? this.options.additionalLogoutParams
-        : this.options.additionalAuthorizeParams,
+      this.options[operationOption],
       overrideParams ?? {},
     );
   }
@@ -974,15 +993,11 @@ class SAML {
     legacyOptions?: AuthOptions,
   ): Promise<string> {
     const options = resolveAuthOptions(hostOrOptions, legacyOptions, "getAuthorizeUrlAsync");
-    const request = await this.generateAuthorizeRequestAsync(this.options.passive, false);
     const operation = "authorize";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      request,
-      null,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const request = await this.generateAuthorizeRequestAsync(this.options.passive, false);
+    return await this._requestToUrlAsync(request, null, operation, additionalParameters);
   }
 
   /**
@@ -1000,6 +1015,10 @@ class SAML {
     const options = resolveAuthOptions(hostOrOptions, legacyOptions, "getAuthorizeMessageAsync");
     assertRequired(this.options.entryPoint, "entryPoint is required");
 
+    const operation = "authorize";
+    const overrideParams = options ? options.additionalParams || {} : {};
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+
     const request = await this.generateAuthorizeRequestAsync(this.options.passive, true);
     let buffer: Buffer;
     if (this.options.skipRequestCompression) {
@@ -1008,9 +1027,6 @@ class SAML {
       buffer = await deflateRawAsync(request);
     }
 
-    const operation = "authorize";
-    const overrideParams = options ? options.additionalParams || {} : {};
-    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
     const samlMessage: querystring.ParsedUrlQueryInput = { SAMLRequest: buffer.toString("base64") };
 
     Object.keys(additionalParameters).forEach((k) => {
@@ -1073,9 +1089,10 @@ class SAML {
     );
 
     const formInputs = Object.keys(samlMessage)
-      .map((k) => {
-        return '<input type="hidden" name="' + k + '" value="' + quoteattr(samlMessage[k]) + '" />';
-      })
+      .map(
+        (k) =>
+          `<input type="hidden" name="${quoteattr(k)}" value="${quoteattr(samlMessage[k])}" />`,
+      )
       .join("\r\n");
 
     return [
@@ -1104,15 +1121,11 @@ class SAML {
     RelayState: string,
     options: AuthOptions,
   ): Promise<string> {
-    const request = await this._generateLogoutRequest(user);
     const operation = "logout";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      request,
-      null,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const request = await this._generateLogoutRequest(user);
+    return await this._requestToUrlAsync(request, null, operation, additionalParameters);
   }
 
   getLogoutResponseUrl(
@@ -1133,15 +1146,11 @@ class SAML {
     options: AuthOptions,
     success: boolean,
   ): Promise<string> {
-    const response = this._generateLogoutResponse(samlLogoutRequest, success);
     const operation = "logout";
     const overrideParams = options ? options.additionalParams || {} : {};
-    return await this._requestToUrlAsync(
-      null,
-      response,
-      operation,
-      this._getAdditionalParams(RelayState, operation, overrideParams),
-    );
+    const additionalParameters = this._getAdditionalParams(RelayState, operation, overrideParams);
+    const response = this._generateLogoutResponse(samlLogoutRequest, success);
+    return await this._requestToUrlAsync(null, response, operation, additionalParameters);
   }
 
   /**
