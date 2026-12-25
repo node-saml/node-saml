@@ -495,7 +495,7 @@ check is accepted. Run with `NODE_DEBUG=node-saml` to be told when one arrives, 
 > **Set `idpIssuer`.** Some IdPs sign for more than one issuer with the same key. Without `idpIssuer`,
 > node-saml accepts a message from any of them. The next major version requires this option. Until
 > then, node-saml logs a warning under `NODE_DEBUG=node-saml` when it is not set. Use `false` only if
-> you check `profile.issuer` yourself, or if the IdP uses its key for one issuer only.
+> the IdP uses its key for one issuer only.
 
 Turning both `wantAssertionsSigned` and `wantAuthnResponseSigned` off does not turn signature
 checking off: either the response or the assertion still has to carry a valid signature, or the

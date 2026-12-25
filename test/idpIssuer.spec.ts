@@ -3,7 +3,7 @@ import * as path from "path";
 import * as util from "util";
 import * as xmlenc from "xml-encryption";
 import { expect } from "chai";
-import { SAML, SamlConstructorConfig, ValidateInResponseTo } from "../src";
+import { SAML, SamlConfig, SamlConstructorConfig, SamlOptions, ValidateInResponseTo } from "../src";
 import { signXml } from "../src/xml";
 
 const encryptXml = util.promisify(xmlenc.encrypt);
@@ -100,6 +100,24 @@ describe("idpIssuer on a login response", function () {
     const { profile } = await newSaml({ idpIssuer: false }).validatePostResponseAsync(received);
 
     expect(profile?.issuer).to.equal("another-idp");
+  });
+
+  it("accepts one from any issuer when a subclass copies idpIssuer: false over the options", async () => {
+    class Subclass extends SAML {
+      initialize(config: SamlConfig): SamlOptions {
+        return { ...super.initialize(config), ...config };
+      }
+    }
+    const saml = new Subclass({
+      callbackUrl,
+      idpCert,
+      issuer: "onesaml_login",
+      audience: "onesaml_login",
+      idpIssuer: false,
+    });
+    const received = message({ issuers: ["another-idp"], content: assertion(["another-idp"]) });
+
+    expect(await outcome(saml.validatePostResponseAsync(received))).to.equal("accepted");
   });
 
   it('rejects one when idpIssuer is the string "false"', async () => {
