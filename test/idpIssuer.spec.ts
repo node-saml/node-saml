@@ -102,10 +102,10 @@ describe("idpIssuer on a login response", function () {
     expect(profile?.issuer).to.equal("another-idp");
   });
 
-  it("accepts one from any issuer when a subclass copies idpIssuer: false over the options", async () => {
+  it("accepts one from any issuer when a subclass copies idpIssuer: false over the options and freezes them", async () => {
     class Subclass extends SAML {
       initialize(config: SamlConfig): SamlOptions {
-        return { ...super.initialize(config), ...config };
+        return Object.freeze({ ...super.initialize(config), ...config });
       }
     }
     const saml = new Subclass({

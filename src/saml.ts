@@ -493,7 +493,7 @@ class SAML {
   constructor(ctorOptions: SamlConstructorConfig) {
     this.options = this.initialize(ctorOptions as SamlConfig);
     if ((this.options.idpIssuer as SamlConstructorConfig["idpIssuer"]) === false) {
-      this.options.idpIssuer = undefined;
+      this.options = { ...this.options, idpIssuer: undefined };
     }
     this.cacheProvider = this.options.cacheProvider;
   }
