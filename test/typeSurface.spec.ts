@@ -222,10 +222,11 @@ describe("published type surface", function () {
 
   it("accepts idpIssuer: false without changing the type that callers read", function () {
     const errors = typeCheck(`
-      import { SAML, SamlConfig, SamlOptions } from ${packageEntry};
+      import { SAML, SamlConfig, SamlConstructorConfig, SamlOptions } from ${packageEntry};
 
       declare const config: SamlConfig;
-      export const saml = new SAML({ ...config, idpIssuer: false });
+      const unchecked: SamlConstructorConfig = { ...config, idpIssuer: false };
+      export const saml = new SAML(unchecked);
       export const configured: string | undefined = config.idpIssuer;
       export const stored: string | undefined = saml.options.idpIssuer;
 

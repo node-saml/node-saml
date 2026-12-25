@@ -111,9 +111,9 @@ class, such as a getter. Versions before 5.3.0 ignored many inherited options. I
 inherits `idpIssuer`, node-saml now checks the issuer. If it inherits `privateKey`, node-saml now
 signs requests.
 
-In TypeScript, the constructor takes a `SamlConfig` and `saml.options` is a `SamlOptions`. To set
-`idpIssuer: false`, use the type `SamlConstructorConfig` for the config. All three are exported from
-the package root, and so is every other type the package's API uses: `Profile`, `CacheProvider`,
+In TypeScript, the constructor takes a `SamlConstructorConfig`. This is a `SamlConfig` that also
+accepts `idpIssuer: false`. `saml.options` is a `SamlOptions`. All three are exported from the
+package root, and so is every other type the package's API uses: `Profile`, `CacheProvider`,
 `CacheItem`, `InMemoryCacheProvider` and its `CacheProviderOptions`, `ValidateInResponseTo`,
 `RacComparison`, `SignatureAlgorithm`, `SamlSigningOptions`, `SamlScopingConfig`,
 `SamlIDPListConfig`, `SamlIDPEntryConfig`, `IdpCertCallback`, `AuthOptions`, `MandatorySamlOptions`,
@@ -728,7 +728,7 @@ explain rejections that might otherwise look overly strict:
 - **Validation fails closed.** Decrypted content is not trusted content: an `EncryptedAssertion` is
   decrypted and then still has to have its signature verified. Timestamps, audience, issuer, and
   `InResponseTo` are security controls rather than conveniences — an option that switches one off
-  (`audience: false`, `acceptedClockSkewMs: -1`) is removing a control, so make that choice
+  (`audience: false`, `idpIssuer: false`, `acceptedClockSkewMs: -1`) is removing a control, so make that choice
   deliberately.
 
 ### Subclassing `SAML`
