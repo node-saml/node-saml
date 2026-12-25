@@ -220,6 +220,28 @@ describe("published type surface", function () {
     expect(errors).to.equal("");
   });
 
+  it("accepts idpIssuer: false without changing the type that callers read", function () {
+    const errors = typeCheck(`
+      import { SAML, SamlConfig, SamlOptions } from ${packageEntry};
+
+      declare const config: SamlConfig;
+      export const saml = new SAML({ ...config, idpIssuer: false });
+      export const configured: string | undefined = config.idpIssuer;
+      export const stored: string | undefined = saml.options.idpIssuer;
+
+      export class Subclass extends SAML {
+        constructor(options: SamlConfig) {
+          super(options);
+        }
+        initialize(options: SamlConfig): SamlOptions {
+          return { ...super.initialize(options), ...options };
+        }
+      }
+    `);
+
+    expect(errors).to.equal("");
+  });
+
   it("accepts a cache provider with consumeAsync in a SamlConfig literal", function () {
     const errors = typeCheck(`
       import { SAML } from ${packageEntry};

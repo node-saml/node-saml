@@ -27,7 +27,7 @@ import {
   isValidSamlSigningOptions,
   LogoutRequestXML,
   Profile,
-  SamlConfig,
+  SamlConstructorConfig,
   SamlIDPEntryConfig,
   SamlIDPListConfig,
   SamlOptions,
@@ -489,12 +489,12 @@ class SAML {
   // Array of PEM files used to validate signatures.
   pemFiles: string[] = [];
 
-  constructor(ctorOptions: SamlConfig) {
+  constructor(ctorOptions: SamlConstructorConfig) {
     this.options = this.initialize(ctorOptions);
     this.cacheProvider = this.options.cacheProvider;
   }
 
-  initialize(ctorOptions: SamlConfig): SamlOptions {
+  initialize(ctorOptions: SamlConstructorConfig): SamlOptions {
     if (!ctorOptions) {
       throw new TypeError("SamlOptions required on construction");
     }
@@ -557,6 +557,7 @@ class SAML {
       rejectReplayedAssertions: ctorOptions.rejectReplayedAssertions ?? false,
       callbackUrl: ctorOptions.callbackUrl,
       issuer: ctorOptions.issuer,
+      idpIssuer: ctorOptions.idpIssuer === false ? undefined : ctorOptions.idpIssuer,
       audience: ctorOptions.audience ?? ctorOptions.issuer ?? "unknown_audience", // use issuer as default
       identifierFormat:
         ctorOptions.identifierFormat === undefined
@@ -600,6 +601,12 @@ class SAML {
     if (ctorOptions.rejectReplayedAssertions === undefined) {
       debugLog(
         "`rejectReplayedAssertions` is not set, so it defaults to `false`, and an assertion that `validateInResponseTo` does not tie to a request can be presented again until its timestamps expire. The next major version rejects a replayed assertion; set it to `true` now.",
+      );
+    }
+
+    if (ctorOptions.idpIssuer == null) {
+      debugLog(
+        "`idpIssuer` is not set, so the issuer of a message is not checked. The next major version requires it; set it to the entity ID of the identity provider, or to `false` to choose not to check it.",
       );
     }
 
