@@ -904,6 +904,32 @@ Accepted formats:
    RSA key (`RSA PRIVATE KEY`). Base64 that is neither, such as a certificate or a public key, is
    refused with an error naming `privateKey`.
 
+#### Encrypted private keys
+
+Node-SAML does not decrypt a private key. If your key file is encrypted, decrypt the key in memory
+when your application starts. Do not save the decrypted key to disk.
+
+```javascript
+const { createPrivateKey } = require("node:crypto");
+const fs = require("node:fs");
+
+const privateKey = createPrivateKey({
+  key: fs.readFileSync("./encrypted-private-key.pem"),
+  passphrase: process.env.PRIVATE_KEY_PASSPHRASE,
+}).export({ type: "pkcs8", format: "pem" });
+
+const saml = new SAML({
+  ...options,
+  privateKey,
+  signatureAlgorithm: "sha256",
+  digestAlgorithm: "sha256",
+});
+```
+
+Keep the passphrase in a different place from the key file, such as a secrets manager. If the
+passphrase is missing or wrong, `createPrivateKey` throws an error, so the application does not
+start.
+
 ### Configuration option `decryptionPvk`
 
 To decrypt encrypted assertions and encrypted name identifiers, provide the SP's private key via
@@ -923,6 +949,9 @@ Accepted formats:
 2. A single-line or multi-line private key in Base64, without the delimiter lines, read exactly as
    for `privateKey`: PKCS #8 or PKCS #1, whichever the data holds. Base64 that is neither is
    refused with an error naming `decryptionPvk`, before any decryption is attempted.
+
+If your key file is encrypted, decrypt the key as shown under
+[Encrypted private keys](#encrypted-private-keys). Then set `decryptionPvk` to the result.
 
 #### Preparing for the next major version
 
