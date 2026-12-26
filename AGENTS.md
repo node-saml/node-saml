@@ -122,5 +122,8 @@ don't need prose that goes stale.
 - Cite the SAML specification where the code implements it, by section and URL; don't quote it. Link an
   issue only for an edge case that someone might otherwise "fix".
 - In tests, the `it()` name is usually the whole comment.
+- Write `README.md`, `SECURITY.md`, and the templates for readers whose first language is not English.
+  Use short, active sentences with one idea each, and one term for each concept. Don't use idioms or
+  contractions there.
 - `/** */` is for exported API, and documents its contract: parameters, results, what throws, and
   what is deprecated.
