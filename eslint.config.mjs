@@ -38,6 +38,7 @@ export default tseslint.config([
       "no-console": "error",
       // An Error's `cause` option is ES2022, and tsconfig.json's lib is es2018.
       "preserve-caught-error": "off",
+      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "as" }],
       "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-unused-vars": "error",
       "@typescript-eslint/no-invalid-void-type": "off",
