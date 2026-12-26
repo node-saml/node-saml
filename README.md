@@ -188,10 +188,10 @@ If you would rather build the form yourself, `getAuthorizeMessageAsync(relayStat
 returns the message as a plain object of form fields (`SAMLRequest` plus any additional parameters).
 Escape each field's name as well as its value when you write it into HTML.
 
-#### Fill in the username at the IdP
+#### Suggest a username to the IdP
 
-If you already know the user's email address or username, you can send it with the login. Use the
-HTTP-Redirect binding, and pass the value as `login_hint`:
+If you already know who the user is, some IdPs can fill in the username on their sign-in page. SAML
+does not define a way to do this, but some IdPs read a `login_hint` parameter in the URL:
 
 ```javascript
 const url = await saml.getAuthorizeUrlAsync(relayState, {
@@ -199,10 +199,13 @@ const url = await saml.getAuthorizeUrlAsync(relayState, {
 });
 ```
 
-- `login_hint` is not part of SAML. Make sure that your IdP supports it.
-  [Microsoft Entra ID](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol#subject)
-  does.
-- The value is part of the URL, so browser history and server logs can contain it.
+[Google Workspace](https://knowledge.workspace.google.com/admin/apps/sso-sign-in-flow-when-using-login-hints)
+and
+[Microsoft Entra ID](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol#subject)
+document this parameter, and both expect the user's `NameID` as the value. For any other IdP, read its
+documentation and test it.
+
+- Browser history and server logs can contain the value, because it is part of the URL.
 - The user can still sign in as a different user. Always take the identity from the
   [validated response](#validate-the-response), not from the value that you sent.
 
