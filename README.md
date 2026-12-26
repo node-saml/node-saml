@@ -188,6 +188,24 @@ If you would rather build the form yourself, `getAuthorizeMessageAsync(relayStat
 returns the message as a plain object of form fields (`SAMLRequest` plus any additional parameters).
 Escape each field's name as well as its value when you write it into HTML.
 
+#### Fill in the username at the IdP
+
+If you already know the user's email address or username, you can send it with the login. Use the
+HTTP-Redirect binding, and pass the value as `login_hint`:
+
+```javascript
+const url = await saml.getAuthorizeUrlAsync(relayState, {
+  additionalParams: { login_hint: "user@example.com" },
+});
+```
+
+- `login_hint` is not part of SAML. Make sure that your IdP supports it.
+  [Microsoft Entra ID](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol#subject)
+  does.
+- The value is part of the URL, so browser history and server logs can contain it.
+- The user can still sign in as a different user. Always take the identity from the
+  [validated response](#validate-the-response), not from the value that you sent.
+
 ### Validate the response
 
 The IdP posts the response back to your `callbackUrl` as a form-encoded `SAMLResponse` field, so the
