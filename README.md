@@ -225,13 +225,14 @@ In two cases, the method succeeds without a `profile`:
   `{ profile: null, loggedOut: true }`. The method rejects a `LogoutResponse` with an `Error`, such
   as `Bad status code: …`, if its status is not `Success`. It also rejects one if `idpIssuer` is set
   and the `Issuer` is not `idpIssuer`. The same rules apply over the Redirect binding.
-- **You set `passive`, and the IdP could not authenticate the user without interaction.** The result
-  is `{ profile: null, loggedOut: false }`. The response must have a `NoPassive` status and a valid
-  signature.
+- **The IdP sent a signed `Response` that says `NoPassive`**, because it could not authenticate the
+  user without interaction. The result is `{ profile: null, loggedOut: false }`. The `NoPassive`
+  status must be inside a `Responder` status, and the signature must be valid. An IdP normally sends
+  this when you set `passive`, but Node-SAML does not check that option here.
 
-If the status of a `Response` is not `Success`, the method rejects with a `SamlStatusError`. Its
-`xmlStatus` property contains the `Status` element as XML, so you can show the IdP's reason to the
-user.
+For any other `Response` with a status that is not `Success`, the method rejects with a
+`SamlStatusError`. Its `xmlStatus` property contains the `Status` element as XML, so you can show
+the IdP's reason to the user.
 
 Node-SAML checks the signature first. Many IdPs do not sign their error responses. With the default
 `wantAuthnResponseSigned: true`, Node-SAML rejects such a response because it has no signature, and
@@ -1056,16 +1057,17 @@ Node-SAML accepts a message.
 - **Key transport:** the next major version rejects `rsa-1_5`. It already fails to decrypt on Node
   18 and Node 20. Other runtimes may still accept it in 5.x. Configure the IdP to wrap encryption
   keys with `rsa-oaep-mgf1p` and its default SHA-1 digest instead.
-- **OAEP digest:** the next major version does not decrypt an `rsa-oaep-mgf1p` key that has one of
-  these `DigestMethod` values:
+- **OAEP digest:** the next major version decrypts an `rsa-oaep-mgf1p` key in a different way if it
+  has one of these `DigestMethod` values:
   - `http://www.w3.org/2001/04/xmlenc#sha256`
   - `http://www.w3.org/2001/04/xmlenc#sha512`
   - `http://www.w3.org/2000/09/xmldsig#sha256`
   - `http://www.w3.org/2000/09/xmldsig#sha512`
 
   The next major version uses that digest for OAEP and SHA-1 for MGF1, as [XML Encryption 1.1
-  §5.5.2](https://www.w3.org/TR/xmlenc-core1/#sec-RSA-OAEP) requires. A key that this version
-  decrypts with one of these values was wrapped in another way.
+  §5.5.2](https://www.w3.org/TR/xmlenc-core1/#sec-RSA-OAEP) requires. If this version decrypts a key
+  with one of these values, that key was wrapped in another way, and the next major version does not
+  decrypt it.
 
   For now, configure the IdP to use **SHA-1** (the default) with `rsa-oaep-mgf1p`. Both versions
   decrypt that form. After the upgrade, the IdP can change to SHA-256 with
