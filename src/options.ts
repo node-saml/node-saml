@@ -13,6 +13,7 @@ const optionNames: Record<keyof SamlOptions, true> = {
   spNameQualifier: true,
   acceptedClockSkewMs: true,
   attributeConsumingServiceIndex: true,
+  assertionConsumerServiceIndex: true,
   disableRequestedAuthnContext: true,
   authnContext: true,
   forceAuthn: true,

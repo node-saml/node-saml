@@ -29,6 +29,7 @@ const values: { [Name in keyof Required<SamlOptions>]: SamlOptions[Name] } = {
   spNameQualifier: "qualifier",
   acceptedClockSkewMs: 1,
   attributeConsumingServiceIndex: "1",
+  assertionConsumerServiceIndex: 2,
   disableRequestedAuthnContext: true,
   authnContext: ["urn:oasis:names:tc:SAML:2.0:ac:classes:X509"],
   forceAuthn: true,

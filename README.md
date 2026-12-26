@@ -450,11 +450,11 @@ applies to this function too, and it logs the same warnings under `NODE_DEBUG=no
 
 ### Required
 
-| Option        | Type                                    | Description                                                                                                                                       |
-| ------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `callbackUrl` | `string`                                | The SP endpoint the IdP posts the response back to; becomes the `AssertionConsumerServiceURL`.                                                    |
-| `issuer`      | `string`                                | The issuer string identifying this service provider to the IdP.                                                                                   |
-| `idpCert`     | `string \| string[] \| IdpCertCallback` | The IdP's signing certificate(s) or public key(s), used to validate incoming signatures. See [Security and signatures](#security-and-signatures). |
+| Option        | Type                                    | Description                                                                                                                                                                  |
+| ------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `callbackUrl` | `string`                                | The SP endpoint the IdP posts the response back to; sent as `AssertionConsumerServiceURL` unless `assertionConsumerServiceIndex` is set or `disableRequestAcsUrl` is `true`. |
+| `issuer`      | `string`                                | The issuer string identifying this service provider to the IdP.                                                                                                              |
+| `idpCert`     | `string \| string[] \| IdpCertCallback` | The IdP's signing certificate(s) or public key(s), used to validate incoming signatures. See [Security and signatures](#security-and-signatures).                            |
 
 The next major version checks received responses against `callbackUrl`: an assertion has to carry a
 bearer `SubjectConfirmation` whose `Recipient` is `callbackUrl`
@@ -514,12 +514,22 @@ document is rejected.
 | `passive`                        | `false`                                                                 | Ask the IdP not to take visible control of the user interface. See the `NoPassive` case in [Validate the response](#validate-the-response).                                                                         |
 | `providerName`                   | —                                                                       | Human-readable name of the requester, for the presenter's user agent or the IdP.                                                                                                                                    |
 | `attributeConsumingServiceIndex` | —                                                                       | Tells the IdP which attribute set to attach to the response ([background](http://blog.aniljohn.com/2014/01/data-minimization-front-channel-saml-attribute-requests.html)).                                          |
+| `assertionConsumerServiceIndex`  | —                                                                       | Tells the IdP which registered ACS endpoint to send the response to; see below.                                                                                                                                     |
 | `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request.                                                                                                                                                   |
 | `skipRequestCompression`         | `false`                                                                 | Send the request uncompressed instead of DEFLATE-compressed.                                                                                                                                                        |
 | `authnRequestBinding`            | `"HTTP-Redirect"`                                                       | Recorded on the instance for consumers such as `passport-saml` to act on. Within this library the binding follows from the method you call — `getAuthorizeUrlAsync` for Redirect, `getAuthorizeFormAsync` for POST. |
 | `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                               |
 | `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                              |
 | `scoping`                        | —                                                                       | `Scoping` element contents; see below.                                                                                                                                                                              |
+
+Set `assertionConsumerServiceIndex` to select an ACS endpoint that is already registered with the IdP.
+Use an integer from `0` to `65535`. The constructor throws a `TypeError` for any other value, which
+includes a string such as `"1"`. The request then contains `AssertionConsumerServiceIndex` and does
+not contain `AssertionConsumerServiceURL` or `ProtocolBinding`, because
+[SAML core §3.4.1](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf#page=49) does
+not permit them together. Select an endpoint that is registered with the
+HTTP-POST binding, and set `callbackUrl` to its URL. The metadata that this
+library generates always gives `callbackUrl` the index `1`.
 
 `scoping` implements [SAML core §3.4.1.2, `<Scoping>`](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf):
 

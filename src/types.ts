@@ -312,6 +312,8 @@ export interface SamlOptions extends Partial<SamlSigningOptions>, MandatorySamlO
   spNameQualifier?: string | null;
   acceptedClockSkewMs: number;
   attributeConsumingServiceIndex?: string;
+  /** Selects a pre-registered ACS endpoint (0–65535), replacing AssertionConsumerServiceURL and ProtocolBinding. */
+  assertionConsumerServiceIndex?: number;
   disableRequestedAuthnContext: boolean;
   authnContext: string[];
   forceAuthn: boolean;
