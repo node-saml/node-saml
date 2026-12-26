@@ -13,7 +13,7 @@ issue or pull request.
 Keep the report short. Describe one vulnerability in each report, and include:
 
 - the version that you tested (test the latest release first)
-- the smallest code, options, and SAML message that show the problem. Run them yourself first.
+- the smallest code, options, and SAML message that show the problem, after you run them yourself
 - what an attacker gains, and what they need first, such as a message with a valid signature
 
 Remove private keys and personal data.

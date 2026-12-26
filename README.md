@@ -103,9 +103,9 @@ const saml = new SAML({
 ```
 
 `callbackUrl`, `issuer`, and `idpCert` are required. If you leave one out, the constructor throws a
-`TypeError` that names the option. It also throws if an option that turns behavior on or off is not
-a boolean, for example the string `"false"`. You see a configuration error when the application
-starts, and not during a user's login.
+`TypeError` that names the option. It also throws if you set an option that turns behavior on or off
+to a value that is not a boolean, for example the string `"false"`. You see a configuration error
+when the application starts, and not during a user's login.
 
 The constructor reads each option one time. This includes an option that a config inherits from its
 class, such as a getter. Versions before 5.3.0 ignored many inherited options. If your config
@@ -423,7 +423,7 @@ The deprecated form does not return a `relayState`. It handles messages like thi
   - It rejects a query string that names one of the five parameters in bracket notation, such as
     `RelayState[]` or `[RelayState]`. The `qs` parser reads those as `RelayState`.
   - It rejects the message if the parsed object has a `RelayState` that is not the one in
-    `originalQuery`. This happens if the parser splits or nests the query string by other rules. For
+    `originalQuery`. This can happen if the parser splits or nests the query string by other rules. For
     example, a parser that also splits on `;` reads `x=1;RelayState=...` as a `RelayState`.
 - **Unsigned messages:** Node-SAML accepts a message with no `Signature` parameter, unless you set
   `allowUnsignedRedirectLogout: false`. It reads the message from the parsed object. It does not
@@ -553,13 +553,13 @@ rejects the document.
 | `spNameQualifier`                | —                                                                       | Ask the IdP to return or create the subject identifier in the namespace of another SP, or of an affiliation of SPs.                                                                                                 |
 | `authnContext`                   | `["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"]` | Requested authentication context classes. Must be an array, even for a single value.                                                                                                                                |
 | `racComparison`                  | `"exact"`                                                               | How the IdP compares the requested context: `"exact"`, `"minimum"`, `"maximum"`, or `"better"`.                                                                                                                     |
-| `disableRequestedAuthnContext`   | `false`                                                                 | Omit `RequestedAuthnContext` entirely.                                                                                                                                                                              |
+| `disableRequestedAuthnContext`   | `false`                                                                 | Leave `RequestedAuthnContext` out of the request.                                                                                                                                                                   |
 | `forceAuthn`                     | `false`                                                                 | Ask the IdP to re-authenticate the user even if the user has a valid session.                                                                                                                                       |
 | `passive`                        | `false`                                                                 | Ask the IdP not to take visible control of the user interface. See the `NoPassive` case in [Validate the response](#validate-the-response).                                                                         |
 | `providerName`                   | —                                                                       | Human-readable name of the requester, for the presenter's user agent or the IdP.                                                                                                                                    |
 | `attributeConsumingServiceIndex` | —                                                                       | Tells the IdP which attribute set to attach to the response ([background](http://blog.aniljohn.com/2014/01/data-minimization-front-channel-saml-attribute-requests.html)).                                          |
 | `assertionConsumerServiceIndex`  | —                                                                       | Tells the IdP which registered ACS endpoint to send the response to. See below.                                                                                                                                     |
-| `disableRequestAcsUrl`           | `false`                                                                 | Omit the optional `AssertionConsumerServiceURL` from the request.                                                                                                                                                   |
+| `disableRequestAcsUrl`           | `false`                                                                 | Leave the optional `AssertionConsumerServiceURL` out of the request.                                                                                                                                                |
 | `skipRequestCompression`         | `false`                                                                 | Send the request uncompressed instead of DEFLATE-compressed.                                                                                                                                                        |
 | `authnRequestBinding`            | `"HTTP-Redirect"`                                                       | For consumers such as `passport-saml`, which read it from the instance. In this library, the method that you call decides the binding: `getAuthorizeUrlAsync` uses Redirect, and `getAuthorizeFormAsync` uses POST. |
 | `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                               |
@@ -628,13 +628,13 @@ Node-SAML removes the IDs.
 
 ### Logout
 
-| Option                        | Default      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ----------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding. Nothing in such a message is authenticated. If this is not set, `validateRedirectAsync(originalQuery)` rejects one, and the deprecated form accepts one. The next major version removes this option. See [Single logout](#single-logout-slo).                                                                                                                                                                                                                            |
-| `maxRedirectMessageBytes`     | —            | The largest `LogoutRequest` or `LogoutResponse` to accept over the Redirect binding, in bytes after decompression. Use a value from `1` to `buffer.constants.MAX_LENGTH`. That constant depends on the Node.js version, and is the limit if this is not set. Logout messages are usually much smaller than a few kilobytes, so `65536` is more than enough. If the limit is too low, Node-SAML rejects real messages. Node-SAML checks a signature before decompression, so this limits what your IdP can send. It also limits unsigned messages, if you accept them. |
+| Option                        | Default      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `logoutUrl`                   | `entryPoint` | Address to send logout requests to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `additionalLogoutParams`      | `{}`         | Query parameters added to logout requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `logoutCallbackUrl`           | —            | The `Location` for the `SingleLogoutService` elements in the generated service provider metadata.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `allowUnsignedRedirectLogout` | —            | Whether to accept an unsigned `LogoutRequest` or `LogoutResponse` over the Redirect binding. Nothing in such a message is authenticated. If this is not set, `validateRedirectAsync(originalQuery)` rejects one, and the deprecated form accepts one. The next major version removes this option. See [Single logout](#single-logout-slo).                                                                                                                                                                                                                         |
+| `maxRedirectMessageBytes`     | —            | The largest `LogoutRequest` or `LogoutResponse` to accept over the Redirect binding, in bytes after decompression. Use a value from `1` to `buffer.constants.MAX_LENGTH`. That constant depends on the Node version, and is the limit if this is not set. Logout messages are usually much smaller than a few kilobytes, so `65536` is more than enough. If the limit is too low, Node-SAML rejects real messages. Node-SAML checks a signature before decompression, so this limits what your IdP can send. It also limits unsigned messages, if you accept them. |
 
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then,
@@ -718,10 +718,10 @@ Each `metadataAttributeConsumingServices` entry must have:
 - at least one `ServiceName`
 - at least one `RequestedAttribute`
 
-Only one entry can set `@isDefault` to `true`. Node-SAML rejects an entry with a `TypeError` if it
-breaks these rules, has a key that is not shown above, or has a malformed value. For example, an
-`@xml:lang` that is not a language tag is malformed. This check runs when you construct the `SAML`
-instance or generate the metadata.
+No more than one entry can set `@isDefault` to `true`. Node-SAML rejects an entry with a `TypeError`
+if it breaks these rules, has a key that is not shown above, or has a malformed value. For example,
+an `@xml:lang` that is not a language tag is malformed. This check runs when you construct the
+`SAML` instance or generate the metadata.
 
 To make an `AuthnRequest` select an entry, set `attributeConsumingServiceIndex` to its `@index`.
 
@@ -799,11 +799,12 @@ that can look acceptable:
   `acceptedClockSkewMs: -1`, removes a control. Make that choice with care.
 
 There is one exception to the second rule until the next major version. If a signature has more than
-one reference, Node-SAML ignores the signature, and the element counts as unsigned. This matters
-only for a `Response` with `wantAuthnResponseSigned: false`. Node-SAML then accepts that response
-because its assertion has a separate signature, and logs a warning under `NODE_DEBUG=node-saml`. The
-next major version rejects such a message. Configure the IdP to sign with one reference, to the
-element that it signs, as [SAML core
+one reference, Node-SAML ignores the signature, logs a warning under `NODE_DEBUG=node-saml`, and
+treats the element as unsigned. This matters only for a `Response` with
+`wantAuthnResponseSigned: false`. Node-SAML then accepts that response if its assertion has a
+separate valid signature. The next major version rejects such a message.
+
+Configure the IdP to sign with one reference, to the element that it signs, as [SAML core
 §5.4.2](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf) requires.
 
 ### Subclassing `SAML`
@@ -907,9 +908,9 @@ one of these identifiers:
 - `http://www.w3.org/2001/04/xmldsig-more#rsa-sha512`
 - `http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1`
 
-Other values verify today, such as `http://www.w3.org/2001/04/xmldsig-more#rsa-sha224` or only
-`RSA-SHA256`. The next major version rejects them. Set `NODE_DEBUG=node-saml` to log a warning when
-your IdP sends one.
+Other values verify today, such as `http://www.w3.org/2001/04/xmldsig-more#rsa-sha224`, or
+`RSA-SHA256` without a URI. The next major version rejects them. Set `NODE_DEBUG=node-saml` to log a
+warning when your IdP sends one.
 
 `digestAlgorithm` sets the digest of the signed data object: `"sha1"`, `"sha256"`, or `"sha512"`. It
 does not accept `"sha256-mgf1"`, because that is a signature padding and not a digest. With
