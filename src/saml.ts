@@ -247,7 +247,6 @@ async function warnIfInResponseToWillBeRejectedAsync(
     try {
       isPending = await isPendingAsync(subjectInResponseTo);
     } catch (error) {
-      // The login is already accepted, so a cache that fails here must not reject it.
       debugLog(
         'The assertion has the InResponseTo "%s", and the Response has none. The next major version checks it when `validateInResponseTo` is `ifPresent`, but `cacheProvider` failed to look it up: %s',
         subjectInResponseTo,
@@ -1875,7 +1874,7 @@ class SAML {
     const profile = {} as Profile;
     let confirmationMethods: string[] = [];
     let timelyBearerRecipients: (string | undefined)[] = [];
-    let confirmedInResponseTo: string | undefined;
+    let inResponseToForWarning: string | undefined;
     const isPendingAsync = async (requestId: string) =>
       isRequestIdPendingAsync(
         this.cacheProvider,
@@ -1958,16 +1957,19 @@ class SAML {
         confirmationMethods = (subjectConfirmations ?? []).map(
           (sc) => sc.$?.Method ?? "a SubjectConfirmation with no Method",
         );
-        timelyBearerRecipients = (subjectConfirmations ?? [])
+        const timelyBearerData = (subjectConfirmations ?? [])
           .filter(
             (sc) =>
               sc.$?.Method === "urn:oasis:names:tc:SAML:2.0:cm:bearer" && isTimelyForWarning(sc),
           )
-          .map((sc) => sc.SubjectConfirmationData[0].$.Recipient);
+          .map((sc) => sc.SubjectConfirmationData[0].$);
+        timelyBearerRecipients = timelyBearerData.map((data) => data.Recipient);
 
         if (subjectConfirmation != null) {
           confirmData = subjectConfirmation.SubjectConfirmationData[0];
-          confirmedInResponseTo = confirmData?.$?.InResponseTo;
+          inResponseToForWarning =
+            confirmData?.$?.InResponseTo ??
+            timelyBearerData.find((data) => data.InResponseTo)?.InResponseTo;
         }
       }
 
@@ -2151,10 +2153,11 @@ class SAML {
       timelyBearerRecipients,
     );
     if (debugLog.enabled && this.options.validateInResponseTo === ValidateInResponseTo.ifPresent) {
-      await warnIfInResponseToWillBeRejectedAsync(
+      // Not awaited, so that a slow cache cannot hold up a login for the sake of a warning.
+      void warnIfInResponseToWillBeRejectedAsync(
         inResponseTo,
         inResponseToIsVerified,
-        confirmedInResponseTo,
+        inResponseToForWarning,
         isPendingAsync,
       );
     }
