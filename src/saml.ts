@@ -243,18 +243,7 @@ async function warnIfInResponseToWillBeRejectedAsync(
       responseInResponseTo,
     );
   } else if (!responseInResponseTo && subjectInResponseTo) {
-    let isPending: boolean;
-    try {
-      isPending = await isPendingAsync(subjectInResponseTo);
-    } catch (error) {
-      debugLog(
-        'The assertion has the InResponseTo "%s", and the Response has none. The next major version checks it when `validateInResponseTo` is `ifPresent`, but `cacheProvider` failed to look it up: %s',
-        subjectInResponseTo,
-        error,
-      );
-      return;
-    }
-    if (!isPending) {
+    if (!(await isPendingAsync(subjectInResponseTo))) {
       debugLog(
         'The assertion has the InResponseTo "%s", which is not the ID of a pending request, and the Response has none, so it was not checked. The next major version checks it when `validateInResponseTo` is `ifPresent`, and rejects this login. If the login started at the identity provider, configure it to leave InResponseTo out. If it started here, share one `cacheProvider` between all servers and processes.',
         subjectInResponseTo,
@@ -2159,6 +2148,10 @@ class SAML {
         inResponseToIsVerified,
         inResponseToForWarning,
         isPendingAsync,
+      ).catch(() =>
+        debugLog(
+          "`cacheProvider` failed to look up the InResponseTo of the assertion, so whether the next major version accepts this login is not known.",
+        ),
       );
     }
     return { profile, loggedOut: false };
