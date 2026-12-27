@@ -7,7 +7,7 @@ import * as util from "util";
 import * as zlib from "zlib";
 import * as algorithms from "./algorithms";
 import { DEFAULT_IDENTIFIER_FORMAT, DEFAULT_WANT_ASSERTIONS_SIGNED } from "./constants";
-import { generateUniqueId, keyInfoToPem, privateKeyToPem } from "./crypto";
+import { decryptionPvkToPem, generateUniqueId, keyInfoToPem, privateKeyToPem } from "./crypto";
 import { dateStringToTimestamp, generateInstant } from "./date-time";
 import { warnIfRequestExtensionsInvalid } from "./extensions";
 import { InMemoryCacheProvider } from "./in-memory-cache-provider";
@@ -216,6 +216,63 @@ function warnIfNoBearerConfirmationNames(
       timelyBearerRecipients.map((recipient) => recipient ?? "no Recipient").join(", "),
     );
   }
+}
+
+async function isRequestIdPendingAsync(
+  cacheProvider: CacheProvider,
+  requestId: string,
+  expirationPeriodMs: number,
+  nowMs: number,
+): Promise<boolean> {
+  const createdAt = await cacheProvider.getAsync(requestId);
+  return createdAt ? nowMs < new Date(createdAt).getTime() + expirationPeriodMs : false;
+}
+
+// SAML profiles §4.1.4.2 and §4.1.5: the Response and the bearer confirmation both name the request,
+// or neither does.
+// https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
+async function warnIfInResponseToWillBeRejectedAsync(
+  responseInResponseTo: string | null,
+  responseIsVerified: boolean,
+  subjectInResponseTo: string | undefined,
+  isPendingAsync: (requestId: string) => Promise<boolean>,
+): Promise<void> {
+  if (responseInResponseTo && !responseIsVerified && !subjectInResponseTo) {
+    debugLog(
+      'The unsigned Response has the InResponseTo "%s", but the assertion has none. The next major version rejects it when `validateInResponseTo` is `ifPresent`, as `always` already does. Configure the identity provider to sign the Response, or to put InResponseTo on the SubjectConfirmationData.',
+      responseInResponseTo,
+    );
+  } else if (!responseInResponseTo && subjectInResponseTo) {
+    // The login is already accepted, so a cache that fails here must not reject it.
+    if (!(await isPendingAsync(subjectInResponseTo).catch(() => false))) {
+      debugLog(
+        'The assertion has the InResponseTo "%s", which is not the ID of a pending request, and the Response has none, so it was not checked. The next major version checks it when `validateInResponseTo` is `ifPresent`, and rejects this login. If the login started at the identity provider, configure it to leave InResponseTo out. If it started here, share one `cacheProvider` between all servers and processes.',
+        subjectInResponseTo,
+      );
+    }
+  }
+}
+
+function warnIfKeyUnusable(
+  option: "privateKey" | "decryptionPvk",
+  keyTypes: string[],
+  readKey: () => string | Buffer,
+): void {
+  let reason: string;
+  try {
+    const { asymmetricKeyType } = crypto.createPrivateKey(readKey());
+    if (keyTypes.includes(asymmetricKeyType as string)) {
+      return;
+    }
+    reason = `its type is ${asymmetricKeyType}, not RSA`;
+  } catch (error) {
+    reason = (error as Error).message;
+  }
+  debugLog(
+    "`%s` is not a private key that this option can use. The next major version rejects it when the `SAML` instance is constructed, even if the key is never used. Set it to an unencrypted RSA private key, or leave it out. Reason: %s",
+    option,
+    reason,
+  );
 }
 
 async function getSubjectInResponseTosAsync(assertionXml: string): Promise<string[]> {
@@ -651,6 +708,18 @@ class SAML {
 
     for (const option of ["signatureAlgorithm", "digestAlgorithm"] as const) {
       algorithms.warnIfAlgorithmNotRecognized(option, ctorOptions[option]);
+    }
+
+    if (debugLog.enabled) {
+      const { privateKey, decryptionPvk } = ctorOptions;
+      if (privateKey != null) {
+        warnIfKeyUnusable("privateKey", ["rsa", "rsa-pss"], () =>
+          privateKeyToPem(privateKey, "privateKey"),
+        );
+      }
+      if (decryptionPvk != null) {
+        warnIfKeyUnusable("decryptionPvk", ["rsa"], () => decryptionPvkToPem(decryptionPvk));
+      }
     }
 
     warnIfContactOrOrganizationInvalid(ctorOptions);
@@ -1795,6 +1864,14 @@ class SAML {
     const profile = {} as Profile;
     let confirmationMethods: string[] = [];
     let timelyBearerRecipients: (string | undefined)[] = [];
+    let confirmedInResponseTo: string | undefined;
+    const isPendingAsync = async (requestId: string) =>
+      isRequestIdPendingAsync(
+        this.cacheProvider,
+        requestId,
+        this.options.requestIdExpirationPeriodMs,
+        nowMs,
+      );
     const doc: XMLOutput = await parseXml2JsFromString(xml);
     const parsedAssertion: XMLOutput = doc;
     const assertion: XMLOutput = doc.Assertion;
@@ -1879,6 +1956,7 @@ class SAML {
 
         if (subjectConfirmation != null) {
           confirmData = subjectConfirmation.SubjectConfirmationData[0];
+          confirmedInResponseTo = confirmData?.$?.InResponseTo;
         }
       }
 
@@ -1909,14 +1987,7 @@ class SAML {
             if (inResponseTo && subjectInResponseTo && subjectInResponseTo != inResponseTo) {
               throw new Error("InResponseTo does not match subjectInResponseTo");
             } else if (subjectInResponseTo) {
-              let foundValidInResponseTo = false;
-              const result = await this.cacheProvider.getAsync(subjectInResponseTo);
-              if (result) {
-                const createdAt = new Date(result);
-                if (nowMs < createdAt.getTime() + this.options.requestIdExpirationPeriodMs)
-                  foundValidInResponseTo = true;
-              }
-              if (!foundValidInResponseTo) {
+              if (!(await isPendingAsync(subjectInResponseTo))) {
                 throw new Error("SubjectInResponseTo is not valid");
               }
               break getInResponseTo;
@@ -2068,6 +2139,14 @@ class SAML {
       confirmationMethods,
       timelyBearerRecipients,
     );
+    if (debugLog.enabled && this.options.validateInResponseTo === ValidateInResponseTo.ifPresent) {
+      await warnIfInResponseToWillBeRejectedAsync(
+        inResponseTo,
+        inResponseToIsVerified,
+        confirmedInResponseTo,
+        isPendingAsync,
+      );
+    }
     return { profile, loggedOut: false };
   }
 

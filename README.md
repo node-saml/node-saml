@@ -198,6 +198,14 @@ To build the form yourself, use `getAuthorizeMessageAsync(relayState, options)`.
 fields as a plain object: `SAMLRequest` and any additional parameters. When you write a field into
 HTML, escape its name and its value.
 
+This version compresses the request with DEFLATE before it encodes it. The specification allows this
+only for the Redirect binding ([SAML bindings
+§3.5.4](https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf)). The next major
+version does not compress a request over the POST binding. If your IdP rejects the compressed form,
+set `skipRequestCompression: true`. Before you upgrade, set it to test that your IdP accepts the
+uncompressed form. This option also applies to the Redirect binding, where the request must be
+compressed. If you use both bindings, use a different `SAML` instance for each one.
+
 ### Validate the response
 
 The IdP posts the response to your `callbackUrl`, in a form field named `SAMLResponse`. The route
@@ -996,6 +1004,10 @@ Accepted formats:
    PKCS #1 RSA key (`RSA PRIVATE KEY`). If the data is neither, such as a certificate or a public key,
    Node-SAML rejects it with an error that names `privateKey`.
 
+This version reads `privateKey` only when it needs the key. The next major version reads it when you
+construct the `SAML` instance. It then rejects a value that is not an unencrypted RSA private key,
+even if nothing uses the key. Set `NODE_DEBUG=node-saml` to log a warning for such a value.
+
 #### Encrypted private keys
 
 Node-SAML does not decrypt a private key. If your key file is encrypted, decrypt the key in memory
@@ -1044,6 +1056,10 @@ Accepted formats:
 
 If your key file is encrypted, decrypt the key as shown under
 [Encrypted private keys](#encrypted-private-keys). Then set `decryptionPvk` to the result.
+
+This version reads `decryptionPvk` only when it needs the key. The next major version reads it when
+you construct the `SAML` instance. It then rejects a value that is not an unencrypted RSA private
+key, even if nothing uses the key. Set `NODE_DEBUG=node-saml` to log a warning for such a value.
 
 #### Preparing for the next major version
 
@@ -1188,6 +1204,17 @@ the `SubjectConfirmationData` elements that is within its time limits. If not, N
 response. An IdP that follows the specification already puts it there ([SAML profiles
 §4.1.4.2](https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf)). If yours does
 not, configure it to sign the `Response`.
+
+With `"ifPresent"`, this version accepts two kinds of response that the next major version rejects:
+
+- **Only the unsigned `Response` has an `InResponseTo`, and the assertion has none.** Configure the
+  IdP to sign the `Response`, or to put the `InResponseTo` in the assertion.
+- **Only the assertion has an `InResponseTo`, and it is not the ID of a recorded request.** An IdP
+  can send this for a login that started at the IdP. In that case, configure the IdP to leave out
+  the `InResponseTo`. This can also occur if your servers or processes do not share a [cache
+  provider](#cache-provider).
+
+Set `NODE_DEBUG=node-saml` to log a warning when Node-SAML accepts one of these responses.
 
 Recorded IDs expire after `requestIdExpirationPeriodMs`, which is 8 hours by default. Node-SAML
 rejects a response if its `InResponseTo` has expired or is unknown.
