@@ -243,8 +243,19 @@ async function warnIfInResponseToWillBeRejectedAsync(
       responseInResponseTo,
     );
   } else if (!responseInResponseTo && subjectInResponseTo) {
-    // The login is already accepted, so a cache that fails here must not reject it.
-    if (!(await isPendingAsync(subjectInResponseTo).catch(() => false))) {
+    let isPending: boolean;
+    try {
+      isPending = await isPendingAsync(subjectInResponseTo);
+    } catch (error) {
+      // The login is already accepted, so a cache that fails here must not reject it.
+      debugLog(
+        'The assertion has the InResponseTo "%s", and the Response has none. The next major version checks it when `validateInResponseTo` is `ifPresent`, but `cacheProvider` failed to look it up: %s',
+        subjectInResponseTo,
+        error,
+      );
+      return;
+    }
+    if (!isPending) {
       debugLog(
         'The assertion has the InResponseTo "%s", which is not the ID of a pending request, and the Response has none, so it was not checked. The next major version checks it when `validateInResponseTo` is `ifPresent`, and rejects this login. If the login started at the identity provider, configure it to leave InResponseTo out. If it started here, share one `cacheProvider` between all servers and processes.',
         subjectInResponseTo,
@@ -261,10 +272,10 @@ function warnIfKeyUnusable(
   let reason: string;
   try {
     const { asymmetricKeyType } = crypto.createPrivateKey(readKey());
-    if (keyTypes.includes(asymmetricKeyType as string)) {
+    if (asymmetricKeyType != null && keyTypes.includes(asymmetricKeyType)) {
       return;
     }
-    reason = `its type is ${asymmetricKeyType}, not RSA`;
+    reason = `its type is "${asymmetricKeyType}", not "rsa"`;
   } catch (error) {
     reason = (error as Error).message;
   }

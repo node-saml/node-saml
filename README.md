@@ -198,8 +198,8 @@ To build the form yourself, use `getAuthorizeMessageAsync(relayState, options)`.
 fields as a plain object: `SAMLRequest` and any additional parameters. When you write a field into
 HTML, escape its name and its value.
 
-This version compresses the request with DEFLATE before it encodes it. The specification allows this
-only for the Redirect binding ([SAML bindings
+This version compresses the request with DEFLATE before it encodes it. The specification does not
+allow this for the POST binding ([SAML bindings
 §3.5.4](https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf)). The next major
 version does not compress a request over the POST binding. If your IdP rejects the compressed form,
 set `skipRequestCompression: true`. Before you upgrade, set it to test that your IdP accepts the
