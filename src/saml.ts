@@ -41,7 +41,7 @@ import {
   XMLOutput,
   XMLValue,
 } from "./types";
-import { assertBooleanIfPresent, assertRequired } from "./utility";
+import { afterLast, assertBooleanIfPresent, assertRequired } from "./utility";
 import {
   buildXml2JsObject,
   buildXmlBuilderObject,
@@ -278,9 +278,6 @@ async function recordAssertionAsync(assertionXml: string, options: SamlOptions):
     throw new ReplayedAssertionError(`The assertion ${id} has already been received`);
   }
 }
-
-const afterLast = (value: string, delimiter: string): string =>
-  value.slice(value.lastIndexOf(delimiter) + 1);
 
 const inflateRawAsync = util.promisify(zlib.inflateRaw);
 const deflateRawAsync = util.promisify(zlib.deflateRaw);

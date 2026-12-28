@@ -65,3 +65,6 @@ export function signXmlMetadata(metadataXml: string, options: SamlSigningOptions
     options,
   );
 }
+
+export const afterLast = (value: string, delimiter: string): string =>
+  value.slice(value.lastIndexOf(delimiter) + 1);
