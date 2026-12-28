@@ -811,10 +811,10 @@ that can look acceptable:
   `acceptedClockSkewMs: -1`, removes a control. Make that choice with care.
 
 There is one exception to the second rule until the next major version. If a signature has more than
-one reference, Node-SAML ignores the signature, shows a [deprecation
-warning](#deprecation-warnings), and treats the element as unsigned. This matters only for a
-`Response` with `wantAuthnResponseSigned: false`. Node-SAML then accepts that response if its
-assertion has a separate valid signature. The next major version rejects such a message.
+one reference, Node-SAML ignores the signature and treats the element as unsigned. This matters only
+for a `Response` with `wantAuthnResponseSigned: false`. Node-SAML then accepts that response if its
+assertion has a separate valid signature, and shows a [deprecation warning](#deprecation-warnings).
+The next major version rejects such a message.
 
 Configure the IdP to sign with one reference, to the element that it signs, as [SAML core
 §5.4.2](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf) requires.
