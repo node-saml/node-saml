@@ -17,6 +17,7 @@ import {
 } from "./types";
 import { assertRequired } from "./utility";
 import { decryptionPvkToPem, keyInfoToPem, privateKeyToPem } from "./crypto";
+import { warnDeprecated } from "./deprecation";
 
 const debugLog = util.debuglog("node-saml");
 
@@ -101,10 +102,6 @@ const findEncryptedKey = (
 };
 
 export const warnIfDecryptionWillFailInNextMajor = (encryptedElement: Element): void => {
-  if (!debugLog.enabled) {
-    return;
-  }
-
   const encryptedData = xpath.selectElements(
     encryptedElement,
     "./*[local-name()='EncryptedData' and namespace-uri(.)='http://www.w3.org/2001/04/xmlenc#']",
@@ -113,46 +110,40 @@ export const warnIfDecryptionWillFailInNextMajor = (encryptedElement: Element): 
     return;
   }
 
-  const contentAlgorithm = encryptionMethod(encryptedData)?.getAttribute("Algorithm");
-  if (contentAlgorithm && deprecatedContentAlgorithms.has(contentAlgorithm)) {
-    debugLog(
-      'The %s was decrypted with content encryption algorithm "%s", which the next major version does not decrypt. Configure the identity provider to encrypt with aes128-gcm or aes256-gcm, which this version also decrypts. If it offers neither, and the deployment does not need these contents kept confidential, turn off this encryption at the identity provider: node-saml also accepts the unencrypted form and checks the same signatures either way, but signatures do not hide its contents from the browser or any other system that handles the message.',
-      encryptedElement.localName,
-      contentAlgorithm,
-    );
-  }
-
+  const contentAlgorithm = encryptionMethod(encryptedData)?.getAttribute("Algorithm") ?? "";
   const encryptedKey = findEncryptedKey(encryptedElement, encryptedData);
-  if (!encryptedKey) {
-    return;
-  }
-
-  const keyMethod = encryptionMethod(encryptedKey);
+  const keyMethod = encryptedKey && encryptionMethod(encryptedKey);
   const keyAlgorithm = keyMethod?.getAttribute("Algorithm");
-  if (keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-1_5") {
-    debugLog(
-      'The %s was decrypted with key transport algorithm "%s", which the next major version does not decrypt. Configure the identity provider to wrap the key with rsa-oaep-mgf1p and its default SHA-1 digest, which this version also decrypts. If it offers no rsa-oaep-mgf1p, and the deployment does not need these contents kept confidential, turn off this encryption at the identity provider: node-saml also accepts the unencrypted form and checks the same signatures either way, but signatures do not hide its contents from the browser or any other system that handles the message.',
-      encryptedElement.localName,
-      keyAlgorithm,
+  const digestMethod =
+    keyMethod &&
+    xpath.selectElements(
+      keyMethod,
+      "./*[local-name()='DigestMethod' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']",
+    )[0];
+
+  if (deprecatedContentAlgorithms.has(contentAlgorithm)) {
+    warnDeprecated(
+      "CONTENT_ENCRYPTION_ALGORITHM",
+      "An assertion or NameID is encrypted with AES-CBC or Triple DES. The next major version does not decrypt it. Configure the identity provider to encrypt with aes128-gcm or aes256-gcm.",
+      "preparing-for-the-next-major-version",
     );
   }
-
-  if (keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p" && keyMethod) {
-    const digestAlgorithm = xpath
-      .selectElements(
-        keyMethod,
-        "./*[local-name()='DigestMethod' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']",
-      )[0]
-      ?.getAttribute("Algorithm");
-
-    if (digestAlgorithm && deprecatedOaepDigests.has(digestAlgorithm)) {
-      debugLog(
-        'The %s was decrypted with key transport algorithm "%s" and DigestMethod "%s", which the next major version does not decrypt: it uses that digest for OAEP and SHA-1 for MGF1, as XML Encryption 1.1 requires, and this key was wrapped another way. Configure the identity provider to use SHA-1, the default rsa-oaep-mgf1p digest, which both versions decrypt.',
-        encryptedElement.localName,
-        keyAlgorithm,
-        digestAlgorithm,
-      );
-    }
+  if (keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-1_5") {
+    warnDeprecated(
+      "KEY_ENCRYPTION_ALGORITHM",
+      "The encryption key of an assertion or NameID is wrapped with rsa-1_5. The next major version does not decrypt it. Configure the identity provider to wrap keys with rsa-oaep-mgf1p and its default SHA-1 digest.",
+      "preparing-for-the-next-major-version",
+    );
+  }
+  if (
+    keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p" &&
+    deprecatedOaepDigests.has(digestMethod?.getAttribute("Algorithm") ?? "")
+  ) {
+    warnDeprecated(
+      "KEY_ENCRYPTION_DIGEST",
+      "The encryption key of an assertion or NameID is wrapped with rsa-oaep-mgf1p and a digest that is not SHA-1. The next major version does not decrypt it. Configure the identity provider to use the default SHA-1 digest with rsa-oaep-mgf1p.",
+      "preparing-for-the-next-major-version",
+    );
   }
 };
 
@@ -202,12 +193,6 @@ export const getVerifiedXml = (
     const refs = sig.getReferences();
 
     if (refs.length !== 1) {
-      debugLog(
-        "The signature on the %s element has %d references, so it is ignored and the element is treated as unsigned. SAML requires exactly one, to the element signed (SAML core §5.4.2), and the next major version rejects the message. Configure the identity provider to sign the %s with a single reference.",
-        currentNode.localName,
-        refs.length,
-        currentNode.localName,
-      );
       return null;
     }
 

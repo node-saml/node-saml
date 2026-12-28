@@ -198,6 +198,14 @@ To build the form yourself, use `getAuthorizeMessageAsync(relayState, options)`.
 fields as a plain object: `SAMLRequest` and any additional parameters. When you write a field into
 HTML, escape its name and its value.
 
+This version compresses the request with DEFLATE before it encodes it. The specification does not
+allow this for the POST binding ([SAML bindings
+§3.5.4](https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf)). The next major
+version does not compress a request over the POST binding. If your IdP rejects the compressed form,
+set `skipRequestCompression: true`. Before you upgrade, set it to test that your IdP accepts the
+uncompressed form. This option also applies to the Redirect binding, where the request must be
+compressed. If you use both bindings, use a different `SAML` instance for each one.
+
 ### Validate the response
 
 The IdP posts the response to your `callbackUrl`, in a form field named `SAMLResponse`. The route
@@ -270,8 +278,8 @@ assertion.
 > and timestamps. The method does not tell you if that is the case. Never treat what you read from
 > it as authenticated.
 
-`getSamlResponseXml()` is deprecated, and the next major version removes it. Until then, a call logs
-a warning under `NODE_DEBUG=node-saml`. Read the verified assertion instead:
+`getSamlResponseXml()` is deprecated, and the next major version removes it. Until then, a call
+shows a [deprecation warning](#deprecation-warnings). Read the verified assertion instead:
 
 ```javascript
 profile.getSamlResponseXml(); // deprecated
@@ -350,8 +358,8 @@ res.redirect(url);
 `validatePostRequestAsync` also accepts a deprecated second argument. It is an object with the
 functions `_parseDomFromString`, `_parseXml2JsFromString`, and `_validateSignature`. Node-SAML
 ignores it. In earlier versions, `_validateSignature` could replace the signature verification. The
-next major version removes the argument. Until then, a call that passes it logs a warning under
-`NODE_DEBUG=node-saml`:
+next major version removes the argument. Until then, a call that passes it shows a [deprecation
+warning](#deprecation-warnings):
 
 ```javascript
 await saml.validatePostRequestAsync(req.body, { _validateSignature }); // deprecated, and ignored
@@ -399,7 +407,8 @@ Node-SAML rejects a query string that:
 >
 > - Set `maxRedirectMessageBytes` too, because anyone can then send a small message that
 >   decompresses to a very large one.
-> - Set `NODE_DEBUG=node-saml` to log a warning when an unsigned message is accepted.
+> - Node-SAML shows a [deprecation warning](#deprecation-warnings) when it accepts an unsigned
+>   message.
 >
 > A message that has a `Signature`, even an empty one, must still verify. The checks above still
 > apply. The next major version removes this option, and rejects every unsigned logout message.
@@ -408,8 +417,8 @@ Node-SAML rejects a query string that:
 > always require a signed logout message.
 
 `validateRedirectAsync` also accepts a deprecated first argument, the parsed query object, before
-the query string. The next major version removes that form. Until then, it logs a warning under
-`NODE_DEBUG=node-saml`:
+the query string. The next major version removes that form. Until then, it shows a [deprecation
+warning](#deprecation-warnings):
 
 ```javascript
 await saml.validateRedirectAsync(req.query, originalQuery); // deprecated
@@ -486,7 +495,7 @@ If you call this function directly, it signs the metadata when `signMetadata` is
   default, and the function throws an error if you leave it out.
 
 The note under [`signatureAlgorithm`](#configuration-option-signaturealgorithm) also applies to this
-function. It logs the same warnings under `NODE_DEBUG=node-saml`.
+function. It shows the same warnings.
 
 ## Config parameter details
 
@@ -508,8 +517,9 @@ The next major version compares each response with `callbackUrl`:
 Node-SAML parses the URLs before it compares them. It ignores the case of the scheme and host, and
 an explicit default port. It does not ignore a difference in the path, such as a slash at the end.
 
-Until then, Node-SAML accepts a response that fails either check. Set `NODE_DEBUG=node-saml` to log
-a warning when one arrives. Set `callbackUrl` to the URL that your IdP posts to.
+Until then, Node-SAML accepts a response that fails either check, and shows a [deprecation
+warning](#deprecation-warnings). Set `callbackUrl` to the URL that your IdP posts to, and configure
+the IdP to send that same URL as the `Recipient` and the `Destination`.
 
 ### Core
 
@@ -538,8 +548,8 @@ a warning when one arrives. Set `callbackUrl` to the URL that your IdP posts to.
 
 > **Set `idpIssuer`.** Some IdPs sign for more than one issuer with the same key. Without
 > `idpIssuer`, Node-SAML accepts a message from any of them. The next major version requires this
-> option. Until then, Node-SAML logs a warning under `NODE_DEBUG=node-saml` when it is not set. Use
-> `false` only if the IdP uses its key for one issuer only.
+> option. Until then, Node-SAML shows a [deprecation warning](#deprecation-warnings) when it is not
+> set. Use `false` only if the IdP uses its key for one issuer only.
 
 If you turn off both `wantAssertionsSigned` and `wantAuthnResponseSigned`, Node-SAML still checks
 signatures. The response or the assertion must have a valid signature. If neither has one, Node-SAML
@@ -609,8 +619,8 @@ scoping: {
 | `cacheProvider`               | in-memory       | Where request IDs are stored. See [Cache provider](#cache-provider).                                                                              |
 
 > **Set `validateInResponseTo` explicitly.** The default is `"never"`. The next major version
-> requires this option. Until then, Node-SAML logs a warning under `NODE_DEBUG=node-saml` when it is
-> not set. The right value depends on how logins reach you:
+> requires this option. Until then, Node-SAML shows a [deprecation warning](#deprecation-warnings)
+> when it is not set. The right value depends on how logins reach you:
 >
 > - `"always"` accepts only a response to a request that Node-SAML recorded. It removes the request
 >   ID when it accepts the response. It rejects an unsolicited response, and a response that is
@@ -639,8 +649,10 @@ Node-SAML removes the IDs.
 
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then,
-Node-SAML accepts a message that fails this check. If you set `logoutCallbackUrl`, also set
-`NODE_DEBUG=node-saml` to log a warning when a `Destination` is different or missing.
+Node-SAML accepts a message that fails this check. If you set `logoutCallbackUrl`, Node-SAML shows a
+[deprecation warning](#deprecation-warnings) when a `Destination` is different or missing. Set
+`logoutCallbackUrl` to the URL that your IdP sends logout messages to, and configure the IdP to send
+that same URL as the `Destination`.
 
 ### Metadata
 
@@ -729,8 +741,9 @@ To make an `AuthnRequest` select an entry, set `attributeConsumingServiceIndex` 
 The `SamlOptions` type definitions show the full shapes.
 
 Node-SAML does not reject an invalid `metadataContactPerson` or `metadataOrganization` yet. It
-writes any other shape into the metadata as given, which can make the metadata invalid. Set
-`NODE_DEBUG=node-saml` to log a warning when that happens. The next major version rejects it.
+writes any other shape into the metadata as given, which can make the metadata invalid. Node-SAML
+shows a [deprecation warning](#deprecation-warnings) when that happens. The next major version
+rejects it.
 
 ### Extensions
 
@@ -770,8 +783,9 @@ not use the SAML 2.0 assertion, protocol, or metadata namespace. For this reason
 attributes above are inside the extension's own `RequestedAttributes` element, and not directly in
 `Extensions`.
 
-Node-SAML does not reject other shapes yet. It writes them into the request as given. Set
-`NODE_DEBUG=node-saml` to log a warning when that happens. The next major version rejects them.
+Node-SAML does not reject other shapes yet. It writes them into the request as given. Node-SAML
+shows a [deprecation warning](#deprecation-warnings) when that happens. The next major version
+rejects them.
 
 ## Security and signatures
 
@@ -800,10 +814,10 @@ that can look acceptable:
   `acceptedClockSkewMs: -1`, removes a control. Make that choice with care.
 
 There is one exception to the second rule until the next major version. If a signature has more than
-one reference, Node-SAML ignores the signature, logs a warning under `NODE_DEBUG=node-saml`, and
-treats the element as unsigned. This matters only for a `Response` with
-`wantAuthnResponseSigned: false`. Node-SAML then accepts that response if its assertion has a
-separate valid signature. The next major version rejects such a message.
+one reference, Node-SAML ignores the signature and treats the element as unsigned. This matters only
+for a `Response` with `wantAuthnResponseSigned: false`. Node-SAML then accepts that response if its
+assertion has a separate valid signature, and shows a [deprecation warning](#deprecation-warnings).
+The next major version rejects such a message.
 
 Configure the IdP to sign with one reference, to the element that it signs, as [SAML core
 §5.4.2](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf) requires.
@@ -910,8 +924,8 @@ one of these identifiers:
 - `http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1`
 
 Other values verify today, such as `http://www.w3.org/2001/04/xmldsig-more#rsa-sha224`, or
-`RSA-SHA256` without a URI. The next major version rejects them. Set `NODE_DEBUG=node-saml` to log a
-warning when your IdP sends one.
+`RSA-SHA256` without a URI. The next major version rejects them. Node-SAML shows a [deprecation
+warning](#deprecation-warnings) when your IdP sends one.
 
 `digestAlgorithm` sets the digest of the signed data object: `"sha1"`, `"sha256"`, or `"sha512"`. It
 does not accept `"sha256-mgf1"`, because that is a signature padding and not a digest. With
@@ -927,8 +941,8 @@ does not accept `"sha256-mgf1"`, because that is a signature padding and not a d
 > no error. The next major version rejects such a value. TypeScript does not find a spelling error
 > in `digestAlgorithm`, because its type is `string`.
 >
-> Set `NODE_DEBUG=node-saml` to log a warning in each of these cases. It works for `SAML` and for
-> `generateServiceProviderMetadata`.
+> Node-SAML shows a [deprecation warning](#deprecation-warnings) in each of these cases, for `SAML`
+> and for `generateServiceProviderMetadata`.
 >
 > There is one exception. With `signatureAlgorithm: "sha256-mgf1"`, a `digestAlgorithm` that is not
 > set or not listed is already an error.
@@ -996,6 +1010,10 @@ Accepted formats:
    PKCS #1 RSA key (`RSA PRIVATE KEY`). If the data is neither, such as a certificate or a public key,
    Node-SAML rejects it with an error that names `privateKey`.
 
+This version reads `privateKey` only when it needs the key. The next major version reads it when you
+construct the `SAML` instance. It then rejects a value that is not an unencrypted RSA private key,
+even if nothing uses the key.
+
 #### Encrypted private keys
 
 Node-SAML does not decrypt a private key. If your key file is encrypted, decrypt the key in memory
@@ -1045,12 +1063,16 @@ Accepted formats:
 If your key file is encrypted, decrypt the key as shown under
 [Encrypted private keys](#encrypted-private-keys). Then set `decryptionPvk` to the result.
 
+This version reads `decryptionPvk` only when it needs the key. The next major version reads it when
+you construct the `SAML` instance. It then rejects a value that is not an unencrypted RSA private
+key, even if nothing uses the key.
+
 #### Preparing for the next major version
 
-This version still decrypts the older forms below, but the next major version does not. Set
-`NODE_DEBUG=node-saml` to log a warning **after the successful decryption** of an
-`EncryptedAssertion` or `EncryptedID` that uses one of them. These warnings do not change whether
-Node-SAML accepts a message.
+This version still decrypts the older forms below, but the next major version does not. Node-SAML
+shows a [deprecation warning](#deprecation-warnings) when it accepts an `EncryptedAssertion` that
+uses one of them, or decrypts an `EncryptedID` that does. There is a different warning for each of
+the three. A warning does not change whether Node-SAML accepts a message.
 
 - **Content encryption:** the next major version rejects `aes128-cbc`, `aes256-cbc`, and
   `tripledes-cbc`. Configure the IdP to use `aes128-gcm` or `aes256-gcm` instead.
@@ -1189,6 +1211,19 @@ response. An IdP that follows the specification already puts it there ([SAML pro
 §4.1.4.2](https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf)). If yours does
 not, configure it to sign the `Response`.
 
+With `"ifPresent"`, this version accepts two kinds of response that the next major version can
+reject:
+
+- **Only the unsigned `Response` has an `InResponseTo`, and the assertion has none.** Configure the
+  IdP to sign the `Response`, or to put the `InResponseTo` in the assertion.
+- **Only the assertion has an `InResponseTo`, and it is not the ID of a recorded request.** An IdP
+  can send this for a login that started at the IdP. In that case, configure the IdP to leave out
+  the `InResponseTo`. This can also occur if your servers or processes do not share a [cache
+  provider](#cache-provider).
+
+Node-SAML shows a [deprecation warning](#deprecation-warnings) when only one of the two has an
+`InResponseTo`, unless a signed `Response` has it. There is a different warning for each case.
+
 Recorded IDs expire after `requestIdExpirationPeriodMs`, which is 8 hours by default. Node-SAML
 rejects a response if its `InResponseTo` has expired or is unknown.
 
@@ -1263,8 +1298,8 @@ protection to logins that your application starts.
   provider must implement `saveIfAbsentAsync`.
 
 This option is off by default in this version. It rejects responses that were accepted before, and
-it writes to the cache provider on every login. If it is not set, Node-SAML logs a warning under
-`NODE_DEBUG=node-saml`. The next major version rejects replayed assertions.
+it writes to the cache provider on every login. If it is not set, Node-SAML shows a [deprecation
+warning](#deprecation-warnings). The next major version rejects replayed assertions.
 
 ## Cache provider
 
@@ -1296,8 +1331,9 @@ that does this, such as Redis `GETDEL` or SQL `DELETE … RETURNING`. Node-SAML 
 request IDs. If two copies of one response are validated at the same moment, only one is accepted.
 
 Without `consumeAsync`, Node-SAML reads the ID and removes it in separate calls, so both copies can
-be accepted. It also logs a warning under `NODE_DEBUG=node-saml` each time it validates
-`InResponseTo`. The next major version requires `consumeAsync`. The built-in provider implements it.
+be accepted. It also shows a [deprecation warning](#deprecation-warnings) if `InResponseTo`
+validation is on. The next major version requires `consumeAsync`. The built-in provider implements
+it.
 
 **`saveIfAbsentAsync`** saves a key with an expiry time, only if the key is absent, in one step. Use
 an operation of your store that does this, such as Redis `SET key value NX PXAT expiresAtMs` or SQL
@@ -1355,23 +1391,29 @@ Node reads `NODE_DEBUG` one time, when it starts. If your application sets `proc
 this has no effect. If you already use other sections, add `node-saml` to the comma-separated list.
 Each line goes to stderr, and starts with `NODE-SAML` and the process ID.
 
-The output covers two things:
-
-- **Why a response was rejected.** When `validatePostResponseAsync` rejects, it also logs the error.
-  This helps if other code, such as a Passport `failureRedirect`, tells you only that the login
-  failed.
-- **What the next major version changes.** Some configuration and input works today, but the next
-  major version rejects it or handles it differently. Node-SAML logs a warning when it is used.
-  Examples are:
-  - a security-relevant option that is not set
-  - a deprecated argument or method
-  - an unsigned logout message over the Redirect binding
-  - an attribute with no usable value
-
-  Each warning says what to change. The sections above describe each warning next to its option.
+When `validatePostResponseAsync` rejects a response, Node-SAML logs the error. This helps if other
+code, such as a Passport `failureRedirect`, tells you only that the login failed. It also logs which
+attributes have [no value](#attributes-with-no-value).
 
 Version 5.1.0 and earlier used the `debug` package, and you turned it on with `DEBUG=node-saml`.
 That variable no longer has any effect. Use `NODE_DEBUG=node-saml` instead.
+
+### Deprecation warnings
+
+Some configuration, calls, and messages work today, but the next major version rejects them or
+handles them differently. The first time that Node-SAML finds one, it shows a warning on stderr:
+
+```text
+(node:1234) [NODE_SAML_IDP_ISSUER_NOT_SET] DeprecationWarning: `idpIssuer` is not set, ...
+```
+
+Each warning says what to change, and links to the section of this document that explains it. Node
+shows each warning one time in each process, so other SAML messages or `SAML` instances can have the
+same problem.
+
+If a library such as passport-saml calls Node-SAML for you, that library may be the cause. To find
+the call, start Node with `--trace-deprecation`. To hide all deprecation warnings, start Node with
+`--no-deprecation`.
 
 ## Node support policy
 

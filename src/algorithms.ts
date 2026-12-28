@@ -1,8 +1,6 @@
 import * as crypto from "crypto";
-import * as util from "util";
 import { SignatureAlgorithm, SignedXml } from "xml-crypto";
-
-const debugLog = util.debuglog("node-saml");
+import { warnDeprecated } from "./deprecation";
 
 type AlgorithmOption = "signatureAlgorithm" | "digestAlgorithm";
 
@@ -42,10 +40,16 @@ export function assertDigestAlgorithmChosen(
   }
 }
 
+const optionCode: Record<AlgorithmOption, string> = {
+  signatureAlgorithm: "SIGNATURE_ALGORITHM",
+  digestAlgorithm: "DIGEST_ALGORITHM",
+};
+
 export function warnAlgorithmNotSet(option: AlgorithmOption): void {
-  debugLog(
-    "`%s` is not set, so it defaults to `sha1`, which is no longer considered safe for signatures. The next major version requires it whenever `privateKey` is set; set it now.",
-    option,
+  warnDeprecated(
+    `${optionCode[option]}_NOT_SET`,
+    `\`${option}\` is not set, so SHA-1 is used, which is not safe for signatures. The next major version requires this option when \`privateKey\` is set. Set it to \`sha256\`.`,
+    "configuration-option-signaturealgorithm",
   );
 }
 
@@ -56,11 +60,10 @@ export function warnIfAlgorithmNotRecognized(
   value: string | undefined,
 ): void {
   if (value !== undefined && !SUPPORTED_ALGORITHMS[option].includes(value)) {
-    debugLog(
-      '`%s` is set to "%s", which is not recognized, so SHA-1 is used instead. Use one of %s. The next major version rejects an unrecognized value rather than downgrading.',
-      option,
-      value,
-      SUPPORTED_ALGORITHMS[option].join(", "),
+    warnDeprecated(
+      `${optionCode[option]}_NOT_RECOGNIZED`,
+      `\`${option}\` has a value that is not recognized, so SHA-1 is used. The next major version rejects it. Use one of ${SUPPORTED_ALGORITHMS[option].join(", ")}.`,
+      "configuration-option-signaturealgorithm",
     );
   }
 }
