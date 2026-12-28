@@ -41,7 +41,7 @@ import {
   XMLOutput,
   XMLValue,
 } from "./types";
-import { assertBooleanIfPresent, assertRequired } from "./utility";
+import { afterLast, assertBooleanIfPresent, assertRequired } from "./utility";
 import {
   buildXml2JsObject,
   buildXmlBuilderObject,
@@ -1468,14 +1468,16 @@ class SAML {
             // No signature is required to report a failure, since the response is rejected either
             // way. An unsigned one only gets this far under `wantAuthnResponseSigned: false`.
             if (statusCode && statusCode[0].$?.Value) {
-              const msgType = statusCode[0].$.Value.match(/[^:]*$/);
-              if (msgType && msgType[0] != "Success") {
+              const msgType = afterLast(statusCode[0].$.Value, ":");
+              if (msgType !== "Success") {
                 let msg = "unspecified";
                 if (status[0].StatusMessage) {
                   msg = status[0].StatusMessage[0]._ || msg;
                 } else if (statusCode[0].StatusCode) {
-                  const msgValues = statusCode[0].StatusCode[0].$?.Value.match(/[^:]*$/);
-                  msg = msgValues ? msgValues[0] : msg;
+                  const nestedValue = statusCode[0].StatusCode[0].$?.Value;
+                  if (nestedValue !== undefined) {
+                    msg = afterLast(nestedValue, ":");
+                  }
                 }
                 const statusXml = buildXml2JsObject("Status", status[0]);
                 throw new SamlStatusError(
@@ -1713,19 +1715,10 @@ class SAML {
       return signatureAlgorithm.verifySignature(urlString, pemFile, signature);
     }
 
-    // An identifier xml-crypto does not implement, such as rsa-sha384, is looked up among
-    // OpenSSL's digest names, case-insensitive.
-    function hasMatch(ourAlgo: string) {
-      // The incoming algorithm is forwarded as a URL.
-      // We trim everything before the last # get something we can compare to the Node.js list
-      const algFromURI = alg.toLowerCase().replace(/.*#(.*)$/, "$1");
-      return ourAlgo.toLowerCase() === algFromURI;
-    }
-    const i = crypto.getHashes().findIndex(hasMatch);
-    let matchingAlgo;
-    if (i > -1) {
-      matchingAlgo = crypto.getHashes()[i];
-    } else {
+    // OpenSSL has algorithms that xml-crypto does not implement, such as rsa-sha384.
+    const algFromURI = afterLast(alg, "#").toLowerCase();
+    const matchingAlgo = crypto.getHashes().find((hash) => hash.toLowerCase() === algFromURI);
+    if (matchingAlgo === undefined) {
       throw new Error(alg + " is not supported");
     }
 
