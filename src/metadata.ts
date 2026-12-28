@@ -236,16 +236,16 @@ export const warnIfContactOrOrganizationInvalid = (
     "metadataContactPerson" | "metadataOrganization"
   >,
 ): void => {
-  const checks = [
-    () => assertValidContactPersons(params.metadataContactPerson),
-    () => assertValidOrganization(params.metadataOrganization),
-  ];
-  for (const check of checks) {
+  const checks = {
+    METADATA_CONTACT_PERSON: () => assertValidContactPersons(params.metadataContactPerson),
+    METADATA_ORGANIZATION: () => assertValidOrganization(params.metadataOrganization),
+  };
+  for (const [code, check] of Object.entries(checks)) {
     try {
       check();
     } catch (error) {
       warnDeprecated(
-        "METADATA_OPTION",
+        code,
         `${(error as Error).message}. The metadata is still built with it, and may not be valid. The next major version rejects it.`,
         "metadata",
       );

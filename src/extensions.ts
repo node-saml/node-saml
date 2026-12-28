@@ -263,7 +263,9 @@ export const warnIfRequestExtensionsInvalid = (
       }
     } catch (error) {
       warnDeprecated(
-        "REQUEST_EXTENSIONS",
+        option === "samlAuthnRequestExtensions"
+          ? "AUTHN_REQUEST_EXTENSIONS"
+          : "LOGOUT_REQUEST_EXTENSIONS",
         `${(error as Error).message}. The request is still built with it, and may not be valid. The next major version rejects it.`,
         "extensions",
       );
