@@ -765,4 +765,19 @@ describe("Signatures", function () {
       ),
     );
   });
+
+  it("counts a Transform that is not in the signature namespace", async function () {
+    const transform = '<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>';
+    const response =
+      '<Response ID="_response"><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">' +
+      `<ds:SignedInfo><ds:Reference URI="#_response"><ds:Transforms>${transform.repeat(3)}` +
+      "</ds:Transforms></ds:Reference></ds:SignedInfo></ds:Signature></Response>";
+    const { documentElement } = await xml.parseDomFromString(response);
+
+    for (const verify of [xml.getVerifiedXml, xml.validateSignature]) {
+      assert.throws(() => verify(response, documentElement, []), {
+        message: INVALID_TOO_MANY_TRANSFORMS,
+      });
+    }
+  });
 });

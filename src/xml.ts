@@ -176,9 +176,8 @@ export const getVerifiedXml = (
 
   const signature = signatures[0];
 
-  const xpathTransformQuery =
-    ".//*[local-name(.)='Transform' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']";
-  const transforms = xpath.selectElements(signature, xpathTransformQuery);
+  // In any namespace, because xml-crypto runs a Transform without checking its namespace.
+  const transforms = xpath.selectElements(signature, ".//*[local-name(.)='Transform']");
   // Reject also XMLDSIG with more than 2 Transform
   if (transforms.length > 2) {
     // do not return false, throw an error so that it can be caught by tests differently
@@ -279,7 +278,6 @@ export const validateSignature = (
   const xpathTransformQuery =
     ".//*[" +
     "local-name(.)='Transform' and " +
-    "namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#' and " +
     "ancestor::*[local-name(.)='Reference' and @URI='#" +
     currentNode.getAttribute("ID") +
     "']" +
