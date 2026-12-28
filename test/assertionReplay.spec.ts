@@ -124,7 +124,6 @@ describe("rejectReplayedAssertions", function () {
     );
   });
 
-  // The first consumes the ID it names, and the second fails and retires it.
   for (const [name, confirmations] of [
     ["a login", undefined],
     ["a failed login", [confirmation(instant(300000), "_another")]],
@@ -143,7 +142,9 @@ describe("rejectReplayedAssertions", function () {
       });
 
       expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal("accepted");
-      expect(await outcome(saml.validatePostResponseAsync(other))).to.not.equal("accepted");
+      expect(await outcome(saml.validatePostResponseAsync(other))).to.equal(
+        "InResponseTo is not valid",
+      );
       expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal(
         "The assertion _assertion has already been received",
       );

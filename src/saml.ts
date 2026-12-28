@@ -90,9 +90,15 @@ function warnIgnoredInjectedDependencies(legacyInjectedDependencies: unknown): v
   }
 }
 
-// The cache provider also holds a record of each accepted assertion, under a key that starts with
-// this. A received InResponseTo must not reach one, or it could remove the record.
+// Request validation treats assertion replay records in the shared cache as absent.
 const REPLAY_KEY_START = '["assertion",';
+
+async function getRequestIdAsync(
+  cacheProvider: CacheProvider,
+  requestId: string,
+): Promise<string | null> {
+  return requestId.startsWith(REPLAY_KEY_START) ? null : cacheProvider.getAsync(requestId);
+}
 
 async function removeRequestIdAsync(
   cacheProvider: CacheProvider,
@@ -1534,7 +1540,7 @@ class SAML {
   protected async validateInResponseTo(inResponseTo: string | null): Promise<void> {
     if (this.mustValidateInResponseTo(Boolean(inResponseTo))) {
       if (inResponseTo) {
-        const result = await this.cacheProvider.getAsync(inResponseTo);
+        const result = await getRequestIdAsync(this.cacheProvider, inResponseTo);
         if (!result) throw new Error("InResponseTo is not valid");
         return;
       } else {
@@ -1925,7 +1931,7 @@ class SAML {
               throw new Error("InResponseTo does not match subjectInResponseTo");
             } else if (subjectInResponseTo) {
               let foundValidInResponseTo = false;
-              const result = await this.cacheProvider.getAsync(subjectInResponseTo);
+              const result = await getRequestIdAsync(this.cacheProvider, subjectInResponseTo);
               if (result) {
                 const createdAt = new Date(result);
                 if (nowMs < createdAt.getTime() + this.options.requestIdExpirationPeriodMs)
