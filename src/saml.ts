@@ -1444,14 +1444,13 @@ class SAML {
             // No signature is required to report a failure, since the response is rejected either
             // way. An unsigned one only gets this far under `wantAuthnResponseSigned: false`.
             if (statusCode && statusCode[0].$?.Value) {
-              const msgType = statusCode[0].$.Value.match(/[^:]*$/);
-              if (msgType && msgType[0] != "Success") {
+              const msgType = statusCode[0].$.Value.split(":").pop();
+              if (msgType !== "Success") {
                 let msg = "unspecified";
                 if (status[0].StatusMessage) {
                   msg = status[0].StatusMessage[0]._ || msg;
                 } else if (statusCode[0].StatusCode) {
-                  const msgValues = statusCode[0].StatusCode[0].$?.Value.match(/[^:]*$/);
-                  msg = msgValues ? msgValues[0] : msg;
+                  msg = statusCode[0].StatusCode[0].$?.Value.split(":").pop() ?? msg;
                 }
                 const statusXml = buildXml2JsObject("Status", status[0]);
                 throw new SamlStatusError(
@@ -1690,18 +1689,11 @@ class SAML {
     }
 
     // An identifier xml-crypto does not implement, such as rsa-sha384, is looked up among
-    // OpenSSL's digest names, case-insensitive.
-    function hasMatch(ourAlgo: string) {
-      // The incoming algorithm is forwarded as a URL.
-      // We trim everything before the last # get something we can compare to the Node.js list
-      const algFromURI = alg.toLowerCase().replace(/.*#(.*)$/, "$1");
-      return ourAlgo.toLowerCase() === algFromURI;
-    }
-    const i = crypto.getHashes().findIndex(hasMatch);
-    let matchingAlgo;
-    if (i > -1) {
-      matchingAlgo = crypto.getHashes()[i];
-    } else {
+    // OpenSSL's digest names, case-insensitive. The name is what follows the last # of the URI.
+    // `alg` is not verified yet, so this has to stay fast for any value: no regular expression.
+    const algFromURI = alg.slice(alg.lastIndexOf("#") + 1).toLowerCase();
+    const matchingAlgo = crypto.getHashes().find((hash) => hash.toLowerCase() === algFromURI);
+    if (matchingAlgo === undefined) {
       throw new Error(alg + " is not supported");
     }
 
