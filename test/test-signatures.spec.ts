@@ -794,10 +794,12 @@ describe("Signatures", function () {
       "</ds:Transforms></ds:Reference></ds:SignedInfo></ds:Signature></Response>";
     const { documentElement } = await xml.parseDomFromString(response);
 
-    for (const verify of [xml.getVerifiedXml, xml.validateSignature]) {
-      assert.throws(() => verify(response, documentElement, []), {
-        message: INVALID_TOO_MANY_TRANSFORMS,
-      });
-    }
+    await testOneResponseBody(
+      { SAMLResponse: Buffer.from(response).toString("base64") },
+      INVALID_TOO_MANY_TRANSFORMS,
+    );
+    assert.throws(() => xml.validateSignature(response, documentElement, [idpCert]), {
+      message: INVALID_TOO_MANY_TRANSFORMS,
+    });
   });
 });
