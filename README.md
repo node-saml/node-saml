@@ -583,15 +583,15 @@ rejects the document.
 > values that you accept:
 >
 > ```javascript
-> const accepted = ["urn:oasis:names:tc:SAML:2.0:ac:classes:MultiFactorAuthentication"];
+> const accepted = ["https://refeds.org/profile/mfa"]; // the values that your IdP documents
 > const { Assertion } = profile.getAssertion();
 > const context = Assertion.AuthnStatement?.[0].AuthnContext?.[0].AuthnContextClassRef?.[0]._;
-> if (!accepted.includes(context)) {
+> if (!accepted.includes(context?.trim())) {
 >   throw new Error("The IdP did not use an accepted authentication context");
 > }
 > ```
 >
-> The values that an IdP sends can be different from the standard ones. Refer to its documentation.
+> SAML does not define a general value for multi-factor authentication, so IdPs use different ones.
 
 Set `assertionConsumerServiceIndex` to select an ACS endpoint that is already registered with the
 IdP. Use an integer from `0` to `65535`. The constructor throws a `TypeError` for any other value,
