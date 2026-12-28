@@ -562,7 +562,7 @@ rejects the document.
 | `identifierFormat`               | `urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress`                | `NameID` format to request. Set to `null` to leave out the `Format` attribute of the `NameIDPolicy`, and the `NameIDFormat` element of the metadata.                                                                |
 | `allowCreate`                    | `true`                                                                  | Let the IdP create a new subject identifier.                                                                                                                                                                        |
 | `spNameQualifier`                | —                                                                       | Ask the IdP to return or create the subject identifier in the namespace of another SP, or of an affiliation of SPs.                                                                                                 |
-| `authnContext`                   | `["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"]` | Requested authentication context classes. Must be an array, even for a single value.                                                                                                                                |
+| `authnContext`                   | `["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"]` | Requested authentication context classes. Must be an array, even for a single value. Not checked in the response. See below.                                                                                        |
 | `racComparison`                  | `"exact"`                                                               | How the IdP compares the requested context: `"exact"`, `"minimum"`, `"maximum"`, or `"better"`.                                                                                                                     |
 | `disableRequestedAuthnContext`   | `false`                                                                 | Leave `RequestedAuthnContext` out of the request.                                                                                                                                                                   |
 | `forceAuthn`                     | `false`                                                                 | Ask the IdP to re-authenticate the user even if the user has a valid session.                                                                                                                                       |
@@ -576,6 +576,23 @@ rejects the document.
 | `additionalParams`               | `{}`                                                                    | Query parameters added to every outgoing request. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                               |
 | `additionalAuthorizeParams`      | `{}`                                                                    | Query parameters added to authorize requests only. Cannot set `SAMLRequest`, `SAMLResponse`, `SigAlg`, or `Signature`.                                                                                              |
 | `scoping`                        | —                                                                       | Contents of the `Scoping` element. See below.                                                                                                                                                                       |
+
+> **Node-SAML does not check that the IdP used the authentication context that you requested.** An IdP
+> can ignore `authnContext`, and an IdP-initiated login has no request. A user can also remove
+> `authnContext` from a request, unless the request is signed and the IdP requires the signature. If
+> you need a specific context, such as multi-factor authentication, compare the context in the
+> verified assertion with the values that you accept:
+>
+> ```javascript
+> const accepted = ["https://refeds.org/profile/mfa"]; // the values that your IdP documents
+> const { Assertion } = profile.getAssertion();
+> const context = Assertion.AuthnStatement?.[0].AuthnContext?.[0].AuthnContextClassRef?.[0]._;
+> if (!accepted.includes(context?.trim())) {
+>   throw new Error("The IdP did not use an accepted authentication context");
+> }
+> ```
+>
+> SAML does not define a general value for multi-factor authentication, so IdPs use different ones.
 
 Set `assertionConsumerServiceIndex` to select an ACS endpoint that is already registered with the
 IdP. Use an integer from `0` to `65535`. The constructor throws a `TypeError` for any other value,
