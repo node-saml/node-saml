@@ -518,7 +518,8 @@ Node-SAML parses the URLs before it compares them. It ignores the case of the sc
 an explicit default port. It does not ignore a difference in the path, such as a slash at the end.
 
 Until then, Node-SAML accepts a response that fails either check, and shows a [deprecation
-warning](#deprecation-warnings). Set `callbackUrl` to the URL that your IdP posts to.
+warning](#deprecation-warnings). Set `callbackUrl` to the URL that your IdP posts to, and configure
+the IdP to send that same URL as the `Recipient` and the `Destination`.
 
 ### Core
 
@@ -650,7 +651,8 @@ The next major version also compares the `Destination` of a signed `LogoutReques
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then,
 Node-SAML accepts a message that fails this check. If you set `logoutCallbackUrl`, Node-SAML shows a
 [deprecation warning](#deprecation-warnings) when a `Destination` is different or missing. Set
-`logoutCallbackUrl` to the URL that your IdP sends logout messages to.
+`logoutCallbackUrl` to the URL that your IdP sends logout messages to, and configure the IdP to send
+that same URL as the `Destination`.
 
 ### Metadata
 

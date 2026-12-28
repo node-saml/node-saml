@@ -177,7 +177,7 @@ function warnIfDestinationIsNot(
       option === "callbackUrl"
         ? "DESTINATION_NOT_CALLBACK_URL"
         : "DESTINATION_NOT_LOGOUT_CALLBACK_URL",
-      `A signed SAML message has a Destination that is not \`${option}\`. The next major version rejects it. Set \`${option}\` to the URL that the identity provider sends the message to.`,
+      `A signed SAML message has a Destination that is not \`${option}\`. The next major version rejects it. Set \`${option}\` to the URL that the identity provider sends the message to, and configure the identity provider to send that URL as the Destination.`,
       option === "callbackUrl" ? "required" : "logout",
     );
   }
