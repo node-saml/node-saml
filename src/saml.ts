@@ -149,11 +149,10 @@ function isSameUrl(received: string, expected: string): boolean {
 }
 
 // SAML core §2.7.3.1.1: https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
-function warnAttributeHasNoValue(): void {
-  warnDeprecated(
-    "EMPTY_ATTRIBUTE",
-    "A SAML attribute has no value, or an empty one. The next major version puts it in the profile as null or as an empty string.",
-    "attributes-with-no-value",
+function logAttributeHasNoValue(name: string): void {
+  debugLog(
+    'The SAML attribute "%s" has no value, or an empty one. The next major version puts it in the profile as null or as an empty string. See https://github.com/node-saml/node-saml#attributes-with-no-value',
+    name,
   );
 }
 
@@ -1590,6 +1589,12 @@ class SAML {
     const result = await this.processValidlySignedSamlLogoutAsync(doc, dom);
     if (signed) {
       warnIfDestinationIsNot(this.options.logoutCallbackUrl, getRootAttribute(dom, "Destination"));
+    } else {
+      warnDeprecated(
+        "UNSIGNED_LOGOUT",
+        "An unsigned logout message was accepted over the Redirect binding. The next major version rejects it. Configure the identity provider to sign logout messages.",
+        "single-logout-slo",
+      );
     }
     return legacy ? result : { ...result, relayState: parameters.relayState };
   }
@@ -1626,11 +1631,6 @@ class SAML {
     } else {
       // Nothing here is authenticated: the issuer and the timestamps come from the same bytes
       // an attacker supplies. Accepted for compatibility until a future major version rejects it.
-      warnDeprecated(
-        "UNSIGNED_LOGOUT",
-        "An unsigned logout message was accepted over the Redirect binding. The next major version rejects it. Configure the identity provider to sign logout messages.",
-        "single-logout-slo",
-      );
       return true;
     }
   }
@@ -1758,7 +1758,7 @@ class SAML {
     let msg;
     const nowMs = new Date().getTime();
     const profile = {} as Profile;
-    let timelyBearerRecipients: (string | undefined)[] = [];
+    let timelyBearerData: XMLOutput[] = [];
     const doc: XMLOutput = await parseXml2JsFromString(xml);
     const parsedAssertion: XMLOutput = doc;
     const assertion: XMLOutput = doc.Assertion;
@@ -1831,12 +1831,12 @@ class SAML {
             return false;
           }
         };
-        timelyBearerRecipients = (subjectConfirmations ?? [])
+        timelyBearerData = (subjectConfirmations ?? [])
           .filter(
             (sc) =>
               sc.$?.Method === "urn:oasis:names:tc:SAML:2.0:cm:bearer" && isTimelyForWarning(sc),
           )
-          .map((sc) => sc.SubjectConfirmationData[0].$.Recipient);
+          .map((sc) => sc.SubjectConfirmationData[0].$);
 
         if (subjectConfirmation != null) {
           confirmData = subjectConfirmation.SubjectConfirmationData[0];
@@ -1948,7 +1948,7 @@ class SAML {
         attributes.forEach((attribute) => {
           if (!Object.prototype.hasOwnProperty.call(attribute, "AttributeValue")) {
             if (attribute.$?.Name != null) {
-              warnAttributeHasNoValue();
+              logAttributeHasNoValue(attribute.$.Name);
             }
             return;
           }
@@ -1962,7 +1962,7 @@ class SAML {
           if (
             attribute.AttributeValue.some((one: XMLOutput) => attrValueMapper(one) === undefined)
           ) {
-            warnAttributeHasNoValue();
+            logAttributeHasNoValue(name);
           }
 
           profileAttributes[name] = value;
@@ -2006,14 +2006,13 @@ class SAML {
       return samlResponseXml;
     };
 
-    warnIfNoBearerConfirmationNames(this.options.callbackUrl, timelyBearerRecipients);
+    warnIfNoBearerConfirmationNames(
+      this.options.callbackUrl,
+      timelyBearerData.map((data) => data.Recipient),
+    );
     // SAML profiles §4.1.4.2 and §4.1.5: both name the request, or neither does.
     const responseNamesRequest = Boolean(inResponseTo);
-    const assertionNamesRequest = Boolean(
-      assertion.Subject?.[0].SubjectConfirmation?.some(
-        (sc: XMLOutput) => sc.SubjectConfirmationData?.[0]?.$?.InResponseTo,
-      ),
-    );
+    const assertionNamesRequest = timelyBearerData.some((data) => data.InResponseTo);
     if (
       this.options.validateInResponseTo === ValidateInResponseTo.ifPresent &&
       responseNamesRequest !== assertionNamesRequest &&

@@ -308,7 +308,7 @@ The next major version follows [SAML core
 - An empty `AttributeValue` is an empty string.
 - An `AttributeValue` marked `xsi:nil` is `null`.
 
-Node-SAML shows a [deprecation warning](#deprecation-warnings) if a response has such an attribute.
+Set `NODE_DEBUG=node-saml` to log which attributes in a response are affected.
 
 Your code can work with both versions. Test for a missing value with `== null`, and read a value
 that can be empty with `?? ""`:
