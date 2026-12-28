@@ -764,6 +764,23 @@ describe("Signatures", function () {
         },
       ),
     );
+
+    it("R1A - root signed, more elements named Transform in KeyInfo => valid", async () => {
+      const path = "/valid/response.root-signed.assertion-unsigned.sha256-rsa-mgf1.xml";
+      const response = Buffer.from(createBody(path).SAMLResponse, "base64").toString();
+      const extended = response.replace(
+        /(?=<\/(?:\w+:)?KeyInfo>)/,
+        '<e:Transform xmlns:e="urn:example"/>'.repeat(3),
+      );
+      expect(extended).to.not.equal(response);
+
+      await testOneResponseBody(
+        { SAMLResponse: Buffer.from(extended).toString("base64") },
+        false,
+        1,
+        { wantAssertionsSigned: false },
+      );
+    });
   });
 
   it("counts a Transform that is not in the signature namespace", async function () {

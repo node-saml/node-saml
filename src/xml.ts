@@ -177,7 +177,10 @@ export const getVerifiedXml = (
   const signature = signatures[0];
 
   // In any namespace, because xml-crypto runs a Transform without checking its namespace.
-  const transforms = xpath.selectElements(signature, ".//*[local-name(.)='Transform']");
+  const transforms = xpath.selectElements(
+    signature,
+    "./*[local-name(.)='SignedInfo']/*[local-name(.)='Reference']/*[local-name(.)='Transforms']/*[local-name(.)='Transform']",
+  );
   // Reject also XMLDSIG with more than 2 Transform
   if (transforms.length > 2) {
     // do not return false, throw an error so that it can be caught by tests differently
