@@ -147,6 +147,17 @@ export const warnIfDecryptionWillFailInNextMajor = (encryptedElement: Element): 
   }
 };
 
+const rejectTooManyTransforms = (signature: Element): void => {
+  // In any namespace, because xml-crypto runs a Transform without checking its namespace.
+  const transforms = xpath.selectElements(
+    signature,
+    "./*[local-name(.)='SignedInfo']/*[local-name(.)='Reference']/*[local-name(.)='Transforms']/*[local-name(.)='Transform']",
+  );
+  if (transforms.length > 2) {
+    throw new Error("Invalid signature, too many transforms");
+  }
+};
+
 /**
  * // modeled after the current validateSignature method, to maintain consistency for unit tests
  * Input: fullXml, the document for SignedXML context
@@ -176,14 +187,7 @@ export const getVerifiedXml = (
 
   const signature = signatures[0];
 
-  const xpathTransformQuery =
-    ".//*[local-name(.)='Transform' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']";
-  const transforms = xpath.selectElements(signature, xpathTransformQuery);
-  // Reject also XMLDSIG with more than 2 Transform
-  if (transforms.length > 2) {
-    // do not return false, throw an error so that it can be caught by tests differently
-    throw new Error("Invalid signature, too many transforms");
-  }
+  rejectTooManyTransforms(signature);
 
   for (const pemFile of pemFiles) {
     const sig = new xmlCrypto.SignedXml();
@@ -276,22 +280,9 @@ export const validateSignature = (
   if (signatures.length !== 1) {
     return false;
   }
-  const xpathTransformQuery =
-    ".//*[" +
-    "local-name(.)='Transform' and " +
-    "namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#' and " +
-    "ancestor::*[local-name(.)='Reference' and @URI='#" +
-    currentNode.getAttribute("ID") +
-    "']" +
-    "]";
-  const transforms = xpath.selectElements(currentNode, xpathTransformQuery);
-  // Reject also XMLDSIG with more than 2 Transform
-  if (transforms.length > 2) {
-    // do not return false, throw an error so that it can be caught by tests differently
-    throw new Error("Invalid signature, too many transforms");
-  }
-
   const signature = signatures[0];
+  rejectTooManyTransforms(signature);
+
   return pemFiles.some((pemFile) => {
     return validateXmlSignatureWithPemFile(signature, pemFile, fullXml, currentNode);
   });
