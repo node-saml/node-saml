@@ -768,9 +768,10 @@ describe("Signatures", function () {
     it("R1A - root signed, more elements named Transform in KeyInfo => valid", async () => {
       const path = "/valid/response.root-signed.assertion-unsigned.sha256-rsa-mgf1.xml";
       const response = Buffer.from(createBody(path).SAMLResponse, "base64").toString();
+      const id = (await xml.parseDomFromString(response)).documentElement.getAttribute("ID");
       const extended = response.replace(
-        /(?=<\/(?:\w+:)?KeyInfo>)/,
-        '<e:Transform xmlns:e="urn:example"/>'.repeat(3),
+        "</ds:KeyInfo>",
+        `<e:Reference xmlns:e="urn:example" URI="#${id}">${"<e:Transform/>".repeat(3)}</e:Reference></ds:KeyInfo>`,
       );
       expect(extended).to.not.equal(response);
 
@@ -780,6 +781,8 @@ describe("Signatures", function () {
         1,
         { wantAssertionsSigned: false },
       );
+      const { documentElement } = await xml.parseDomFromString(extended);
+      expect(xml.validateSignature(extended, documentElement, [idpCert])).to.equal(true);
     });
   });
 
