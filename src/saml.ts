@@ -159,14 +159,26 @@ function logAttributeHasNoValue(name: string): void {
 // SAML core §3.2.2, and SAML bindings §3.4.5.2 and §3.5.5.2, which require it of a signed message:
 // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
 function warnIfDestinationIsNot(
+  option: "callbackUrl" | "logoutCallbackUrl",
   endpoint: string | undefined,
   destination: string | null | undefined,
 ): void {
-  if (endpoint != null && (destination == null || !isSameUrl(destination, endpoint))) {
+  if (endpoint == null) {
+    return;
+  }
+  if (!destination) {
     warnDeprecated(
-      "DESTINATION",
-      "A signed message has no Destination, or one that is not `callbackUrl` (`logoutCallbackUrl` for a logout message). The next major version rejects it.",
-      "required",
+      "DESTINATION_MISSING",
+      "A signed SAML message has no Destination. The next major version rejects it. Configure the identity provider to send one.",
+      option === "callbackUrl" ? "required" : "logout",
+    );
+  } else if (!isSameUrl(destination, endpoint)) {
+    warnDeprecated(
+      option === "callbackUrl"
+        ? "DESTINATION_NOT_CALLBACK_URL"
+        : "DESTINATION_NOT_LOGOUT_CALLBACK_URL",
+      `A signed SAML message has a Destination that is not \`${option}\`. The next major version rejects it. Set \`${option}\` to the URL that the identity provider sends the message to.`,
+      option === "callbackUrl" ? "required" : "logout",
     );
   }
 }
@@ -185,7 +197,7 @@ function warnIfNoBearerConfirmationNames(
   ) {
     warnDeprecated(
       "RECIPIENT",
-      "An assertion has no valid bearer SubjectConfirmation whose Recipient is `callbackUrl`. The next major version rejects it.",
+      "An assertion has no valid bearer SubjectConfirmation whose Recipient is `callbackUrl`. The next major version rejects it. Set `callbackUrl` to the URL that the identity provider posts to, and configure the identity provider to send that URL as the Recipient.",
       "required",
     );
   }
@@ -619,7 +631,7 @@ class SAML {
     ) {
       warnDeprecated(
         "CONSUME_ASYNC",
-        "`cacheProvider` has no `consumeAsync`, so two copies of a response can both be accepted. The next major version requires it.",
+        "`cacheProvider` has no `consumeAsync`, so two copies of a response can both be accepted. The next major version requires it. Add `consumeAsync` to your cache provider.",
         "cache-provider",
       );
     }
@@ -1376,7 +1388,7 @@ class SAML {
         }
         // An unsigned Response's Destination is not verified, so it is not read.
         if (responseVerifiedXml) {
-          warnIfDestinationIsNot(this.options.callbackUrl, verifiedDestination);
+          warnIfDestinationIsNot("callbackUrl", this.options.callbackUrl, verifiedDestination);
         }
         if (encryptedAssertions.length === 1) {
           warnIfDecryptionWillFailInNextMajor(encryptedAssertions[0]);
@@ -1420,7 +1432,11 @@ class SAML {
                 if (this.mustValidateInResponseTo(Boolean(verifiedInResponseTo))) {
                   await consumeInResponseToAsync(this.cacheProvider, verifiedInResponseTo);
                 }
-                warnIfDestinationIsNot(this.options.callbackUrl, verifiedDestination);
+                warnIfDestinationIsNot(
+                  "callbackUrl",
+                  this.options.callbackUrl,
+                  verifiedDestination,
+                );
                 return { profile: null, loggedOut: false };
               }
             }
@@ -1457,7 +1473,11 @@ class SAML {
           if (this.mustValidateInResponseTo(Boolean(verifiedInResponseTo))) {
             await consumeInResponseToAsync(this.cacheProvider, verifiedInResponseTo);
           }
-          warnIfDestinationIsNot(this.options.logoutCallbackUrl, verifiedDestination);
+          warnIfDestinationIsNot(
+            "logoutCallbackUrl",
+            this.options.logoutCallbackUrl,
+            verifiedDestination,
+          );
           return { profile: null, loggedOut: true };
         } else {
           throw new Error("Unknown SAML response message");
@@ -1601,7 +1621,11 @@ class SAML {
     }
     const result = await this.processValidlySignedSamlLogoutAsync(doc, dom);
     if (signed) {
-      warnIfDestinationIsNot(this.options.logoutCallbackUrl, getRootAttribute(dom, "Destination"));
+      warnIfDestinationIsNot(
+        "logoutCallbackUrl",
+        this.options.logoutCallbackUrl,
+        getRootAttribute(dom, "Destination"),
+      );
     } else {
       warnDeprecated(
         "UNSIGNED_LOGOUT",
@@ -2031,11 +2055,19 @@ class SAML {
       responseNamesRequest !== assertionNamesRequest &&
       !(responseNamesRequest && inResponseToIsVerified)
     ) {
-      warnDeprecated(
-        "IN_RESPONSE_TO",
-        "Only one of a SAML response and its assertion has an InResponseTo. The next major version can reject this login.",
-        "inresponseto-validation",
-      );
+      if (responseNamesRequest) {
+        warnDeprecated(
+          "IN_RESPONSE_TO_NOT_IN_ASSERTION",
+          "An unsigned Response has an InResponseTo, but its assertion has none. The next major version can reject this login. Configure the identity provider to sign the Response, or to put the InResponseTo in the assertion too.",
+          "inresponseto-validation",
+        );
+      } else {
+        warnDeprecated(
+          "IN_RESPONSE_TO_NOT_IN_RESPONSE",
+          "An assertion has an InResponseTo, but its Response has none. The next major version can reject this login. Configure the identity provider to put the InResponseTo in both, or in neither if the login started at the identity provider.",
+          "inresponseto-validation",
+        );
+      }
     }
     return { profile, loggedOut: false };
   }
@@ -2131,6 +2163,7 @@ class SAML {
     const verifiedDoc = await parseXml2JsFromString(verifiedXml);
     const result = await this.processValidlySignedPostRequestAsync(verifiedDoc, verifiedDom);
     warnIfDestinationIsNot(
+      "logoutCallbackUrl",
       this.options.logoutCallbackUrl,
       getRootAttribute(verifiedDom, "Destination"),
     );

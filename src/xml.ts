@@ -121,15 +121,27 @@ export const warnIfDecryptionWillFailInNextMajor = (encryptedElement: Element): 
       "./*[local-name()='DigestMethod' and namespace-uri(.)='http://www.w3.org/2000/09/xmldsig#']",
     )[0];
 
+  if (deprecatedContentAlgorithms.has(contentAlgorithm)) {
+    warnDeprecated(
+      "CONTENT_ENCRYPTION_ALGORITHM",
+      "An assertion or NameID is encrypted with AES-CBC or Triple DES. The next major version does not decrypt it. Configure the identity provider to encrypt with aes128-gcm or aes256-gcm.",
+      "preparing-for-the-next-major-version",
+    );
+  }
+  if (keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-1_5") {
+    warnDeprecated(
+      "KEY_ENCRYPTION_ALGORITHM",
+      "The encryption key of an assertion or NameID is wrapped with rsa-1_5. The next major version does not decrypt it. Configure the identity provider to wrap keys with rsa-oaep-mgf1p and its default SHA-1 digest.",
+      "preparing-for-the-next-major-version",
+    );
+  }
   if (
-    deprecatedContentAlgorithms.has(contentAlgorithm) ||
-    keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-1_5" ||
-    (keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p" &&
-      deprecatedOaepDigests.has(digestMethod?.getAttribute("Algorithm") ?? ""))
+    keyAlgorithm === "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p" &&
+    deprecatedOaepDigests.has(digestMethod?.getAttribute("Algorithm") ?? "")
   ) {
     warnDeprecated(
-      "ENCRYPTION_ALGORITHM",
-      "An encrypted assertion or NameID uses an algorithm that the next major version does not decrypt. Configure the identity provider to use aes128-gcm or aes256-gcm, and rsa-oaep-mgf1p with its default SHA-1 digest.",
+      "KEY_ENCRYPTION_DIGEST",
+      "The encryption key of an assertion or NameID is wrapped with rsa-oaep-mgf1p and a digest that is not SHA-1. The next major version does not decrypt it. Configure the identity provider to use the default SHA-1 digest with rsa-oaep-mgf1p.",
       "preparing-for-the-next-major-version",
     );
   }

@@ -48,7 +48,7 @@ const optionCode: Record<AlgorithmOption, string> = {
 export function warnAlgorithmNotSet(option: AlgorithmOption): void {
   warnDeprecated(
     `${optionCode[option]}_NOT_SET`,
-    `\`${option}\` is not set, so SHA-1 is used, which is not safe for signatures. The next major version requires this option when \`privateKey\` is set.`,
+    `\`${option}\` is not set, so SHA-1 is used, which is not safe for signatures. The next major version requires this option when \`privateKey\` is set. Set it to \`sha256\`.`,
     "configuration-option-signaturealgorithm",
   );
 }

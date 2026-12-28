@@ -649,7 +649,8 @@ Node-SAML removes the IDs.
 The next major version also compares the `Destination` of a signed `LogoutRequest` or
 `LogoutResponse` with `logoutCallbackUrl`, in the same way as for `callbackUrl` above. Until then,
 Node-SAML accepts a message that fails this check. If you set `logoutCallbackUrl`, Node-SAML shows a
-[deprecation warning](#deprecation-warnings) when a `Destination` is different or missing.
+[deprecation warning](#deprecation-warnings) when a `Destination` is different or missing. Set
+`logoutCallbackUrl` to the URL that your IdP sends logout messages to.
 
 ### Metadata
 
@@ -1068,8 +1069,8 @@ key, even if nothing uses the key.
 
 This version still decrypts the older forms below, but the next major version does not. Node-SAML
 shows a [deprecation warning](#deprecation-warnings) when it accepts an `EncryptedAssertion` that
-uses one of them, or decrypts an `EncryptedID` that does. The warning does not change whether
-Node-SAML accepts a message.
+uses one of them, or decrypts an `EncryptedID` that does. There is a different warning for each of
+the three. A warning does not change whether Node-SAML accepts a message.
 
 - **Content encryption:** the next major version rejects `aes128-cbc`, `aes256-cbc`, and
   `tripledes-cbc`. Configure the IdP to use `aes128-gcm` or `aes256-gcm` instead.
@@ -1219,7 +1220,7 @@ reject:
   provider](#cache-provider).
 
 Node-SAML shows a [deprecation warning](#deprecation-warnings) when only one of the two has an
-`InResponseTo`, unless a signed `Response` has it.
+`InResponseTo`, unless a signed `Response` has it. There is a different warning for each case.
 
 Recorded IDs expire after `requestIdExpirationPeriodMs`, which is 8 hours by default. Node-SAML
 rejects a response if its `InResponseTo` has expired or is unknown.
