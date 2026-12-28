@@ -1,10 +1,8 @@
 import * as xmldom from "@xmldom/xmldom";
-import * as util from "util";
 import { SamlOptions } from "./types";
 import { assertObject } from "./utility";
 import { buildXmlBuilderObject } from "./xml";
-
-const debugLog = util.debuglog("node-saml");
+import { warnDeprecated } from "./deprecation";
 
 const METADATA_NAMESPACE = "urn:oasis:names:tc:SAML:2.0:metadata";
 const ASSERTION_NAMESPACE = "urn:oasis:names:tc:SAML:2.0:assertion";
@@ -253,8 +251,8 @@ const REQUEST_EXTENSIONS = {
   },
 };
 
-// Both options are still written into the request as given, so what the check finds is logged and
-// not thrown. The next major version throws it.
+// Both options are still written into the request as given, so what the check finds is a
+// warning and not an error. The next major version throws it.
 export const warnIfRequestExtensionsInvalid = (
   options: Pick<SamlOptions, keyof typeof REQUEST_EXTENSIONS>,
 ): void => {
@@ -264,9 +262,10 @@ export const warnIfRequestExtensionsInvalid = (
         assertExtensions(options[option], option, "samlp:Extensions", REQUEST_EXTENSIONS[option]);
       }
     } catch (error) {
-      debugLog(
-        "%s. The request is still built from the option as given, and may not follow SAML. The next major version rejects this instead.",
-        (error as Error).message,
+      warnDeprecated(
+        "REQUEST_EXTENSIONS",
+        `${(error as Error).message}. The request is still built with it, and may not be valid. The next major version rejects it.`,
+        "extensions",
       );
     }
   }

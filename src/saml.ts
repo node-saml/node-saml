@@ -7,8 +7,9 @@ import * as util from "util";
 import * as zlib from "zlib";
 import * as algorithms from "./algorithms";
 import { DEFAULT_IDENTIFIER_FORMAT, DEFAULT_WANT_ASSERTIONS_SIGNED } from "./constants";
-import { decryptionPvkToPem, generateUniqueId, keyInfoToPem, privateKeyToPem } from "./crypto";
+import { generateUniqueId, keyInfoToPem, privateKeyToPem } from "./crypto";
 import { dateStringToTimestamp, generateInstant } from "./date-time";
+import { warnDeprecated } from "./deprecation";
 import { warnIfRequestExtensionsInvalid } from "./extensions";
 import { InMemoryCacheProvider } from "./in-memory-cache-provider";
 import {
@@ -66,10 +67,10 @@ function resolveAuthOptions(
   methodName: string,
 ): AuthOptions | undefined {
   if (typeof hostOrOptions === "string" || legacyOptions !== undefined) {
-    debugLog(
-      "%s was called with a `host` argument. It is unused and is removed in the next major version; call %s(RelayState, options) instead.",
-      methodName,
-      methodName,
+    warnDeprecated(
+      "HOST_ARGUMENT",
+      `${methodName} was called with a \`host\` argument, which is not used. The next major version removes it. Call ${methodName}(RelayState, options).`,
+      "start-a-login",
     );
     return legacyOptions;
   }
@@ -81,25 +82,12 @@ function resolveAuthOptions(
 // still compiles. Module-level: a `protected` helper would join the `SAML` class surface.
 function warnIgnoredInjectedDependencies(legacyInjectedDependencies: unknown): void {
   if (legacyInjectedDependencies !== undefined) {
-    debugLog(
-      "validatePostRequestAsync was called with injected dependencies. They are ignored — signature verification cannot be substituted — and the argument is removed in the next major version; call validatePostRequestAsync(container) instead.",
+    warnDeprecated(
+      "INJECTED_DEPENDENCIES",
+      "validatePostRequestAsync was called with a second argument, which is ignored. The next major version removes it. Call validatePostRequestAsync(container).",
+      "single-logout-slo",
     );
   }
-}
-
-// xml2js keeps attribute prefixes as written, so `xsi` is resolved against the declarations in
-// scope rather than trusted by name.
-function isXsiNil(value: XMLOutput, ancestors: XMLOutput[]): boolean {
-  const own: XMLOutput = value.$ ?? {};
-  const inScope: XMLOutput = Object.assign({}, ...ancestors.map((element) => element.$), own);
-  return Object.keys(own).some((name) => {
-    const [prefix, localName] = name.split(":");
-    return (
-      localName === "nil" &&
-      inScope[`xmlns:${prefix}`] === "http://www.w3.org/2001/XMLSchema-instance" &&
-      /^\s*(true|1)\s*$/.test(own[name])
-    );
-  });
 }
 
 // Reading the ID and then removing it lets two concurrent copies of one response both find it,
@@ -160,33 +148,26 @@ function isSameUrl(received: string, expected: string): boolean {
   }
 }
 
+// SAML core §2.7.3.1.1: https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
+function warnAttributeHasNoValue(): void {
+  warnDeprecated(
+    "EMPTY_ATTRIBUTE",
+    "A SAML attribute has no value, or an empty one. The next major version puts it in the profile as null or as an empty string.",
+    "attributes-with-no-value",
+  );
+}
+
 // SAML core §3.2.2, and SAML bindings §3.4.5.2 and §3.5.5.2, which require it of a signed message:
 // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
 function warnIfDestinationIsNot(
-  endpointOption: "callbackUrl" | "logoutCallbackUrl",
   endpoint: string | undefined,
-  messageName: string,
   destination: string | null | undefined,
 ): void {
-  if (endpoint == null) {
-    return;
-  }
-  if (destination == null) {
-    debugLog(
-      'The signed %s has no Destination, where `%s` ("%s") was expected. SAML bindings require one on a signed message, and the next major version rejects it. Configure the identity provider to include the Destination in the messages it signs.',
-      messageName,
-      endpointOption,
-      endpoint,
-    );
-  } else if (!isSameUrl(destination, endpoint)) {
-    debugLog(
-      'The %s has the Destination "%s", where `%s` ("%s") was expected. The next major version rejects it. If that Destination is the URL of this endpoint, set `%s` to it; otherwise, configure the identity provider to send it to `%s`.',
-      messageName,
-      destination,
-      endpointOption,
-      endpoint,
-      endpointOption,
-      endpointOption,
+  if (endpoint != null && (destination == null || !isSameUrl(destination, endpoint))) {
+    warnDeprecated(
+      "DESTINATION",
+      "A signed message has no Destination, or one that is not `callbackUrl` (`logoutCallbackUrl` for a logout message). The next major version rejects it.",
+      "required",
     );
   }
 }
@@ -196,82 +177,19 @@ function warnIfDestinationIsNot(
 // https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
 function warnIfNoBearerConfirmationNames(
   callbackUrl: string,
-  confirmationMethods: string[],
   timelyBearerRecipients: (string | undefined)[],
 ): void {
-  if (timelyBearerRecipients.length === 0) {
-    debugLog(
-      'The assertion has no bearer SubjectConfirmation that is valid now; received: %s. The next major version accepts an assertion only through a bearer SubjectConfirmation whose Recipient is `callbackUrl` ("%s"), and rejects this one. Configure the identity provider to send one that is valid when the assertion arrives.',
-      confirmationMethods.length > 0 ? confirmationMethods.join(", ") : "none",
-      callbackUrl,
-    );
-  } else if (
+  if (
     !timelyBearerRecipients.some(
       (recipient) => recipient != null && isSameUrl(recipient, callbackUrl),
     )
   ) {
-    debugLog(
-      'No bearer SubjectConfirmationData in the assertion has the Recipient `callbackUrl` ("%s"); received: %s. The next major version rejects the assertion. Configure the identity provider to send `callbackUrl` as the Recipient, or, if a Recipient received is the URL of this endpoint, set `callbackUrl` to it.',
-      callbackUrl,
-      timelyBearerRecipients.map((recipient) => recipient ?? "no Recipient").join(", "),
+    warnDeprecated(
+      "RECIPIENT",
+      "An assertion has no valid bearer SubjectConfirmation whose Recipient is `callbackUrl`. The next major version rejects it.",
+      "required",
     );
   }
-}
-
-async function isRequestIdPendingAsync(
-  cacheProvider: CacheProvider,
-  requestId: string,
-  expirationPeriodMs: number,
-  nowMs: number,
-): Promise<boolean> {
-  const createdAt = await cacheProvider.getAsync(requestId);
-  return createdAt ? nowMs < new Date(createdAt).getTime() + expirationPeriodMs : false;
-}
-
-// SAML profiles §4.1.4.2 and §4.1.5: the Response and the bearer confirmation both name the request,
-// or neither does.
-// https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
-async function warnIfInResponseToWillBeRejectedAsync(
-  responseInResponseTo: string | null,
-  responseIsVerified: boolean,
-  subjectInResponseTo: string | undefined,
-  isPendingAsync: (requestId: string) => Promise<boolean>,
-): Promise<void> {
-  if (responseInResponseTo && !responseIsVerified && !subjectInResponseTo) {
-    debugLog(
-      'The unsigned Response has the InResponseTo "%s", but the assertion has none. The next major version rejects it when `validateInResponseTo` is `ifPresent`, as `always` already does. Configure the identity provider to sign the Response, or to put InResponseTo on the SubjectConfirmationData.',
-      responseInResponseTo,
-    );
-  } else if (!responseInResponseTo && subjectInResponseTo) {
-    if (!(await isPendingAsync(subjectInResponseTo))) {
-      debugLog(
-        'The assertion has the InResponseTo "%s", which is not the ID of a pending request, and the Response has none, so it was not checked. The next major version checks it when `validateInResponseTo` is `ifPresent`, and rejects this login. If the login started at the identity provider, configure it to leave InResponseTo out. If it started here, share one `cacheProvider` between all servers and processes.',
-        subjectInResponseTo,
-      );
-    }
-  }
-}
-
-function warnIfKeyUnusable(
-  option: "privateKey" | "decryptionPvk",
-  keyTypes: string[],
-  readKey: () => string | Buffer,
-): void {
-  let reason: string;
-  try {
-    const { asymmetricKeyType } = crypto.createPrivateKey(readKey());
-    if (asymmetricKeyType != null && keyTypes.includes(asymmetricKeyType)) {
-      return;
-    }
-    reason = `its type is "${asymmetricKeyType}", not "rsa"`;
-  } catch (error) {
-    reason = (error as Error).message;
-  }
-  debugLog(
-    "`%s` is not a private key that this option can use. The next major version rejects it when the `SAML` instance is constructed, even if the key is never used. Set it to an unencrypted RSA private key, or leave it out. Reason: %s",
-    option,
-    reason,
-  );
 }
 
 async function getSubjectInResponseTosAsync(assertionXml: string): Promise<string[]> {
@@ -497,8 +415,10 @@ function resolveRedirectArguments(
   if (typeof legacyOriginalQuery !== "string") {
     throw new TypeError("originalQuery is required");
   }
-  debugLog(
-    "validateRedirectAsync was called with a parsed query object. That argument is removed in the next major version; call validateRedirectAsync(originalQuery) and use the relayState it returns in place of your own parse.",
+  warnDeprecated(
+    "PARSED_QUERY_ARGUMENT",
+    "validateRedirectAsync was called with a parsed query object. The next major version removes that argument. Call validateRedirectAsync(originalQuery).",
+    "single-logout-slo",
   );
   const parameters = readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery);
   if (!parameters.signed && allowUnsigned === false) {
@@ -658,20 +578,26 @@ class SAML {
     // Inheriting one of these defaults looks exactly like choosing it, so the notice that the
     // next major requires a choice has to come from the option being absent.
     if (ctorOptions.validateInResponseTo === undefined) {
-      debugLog(
-        "`validateInResponseTo` is not set, so it defaults to `never` and an InResponseTo is not checked against a request this library issued. A SAML response can then be replayed, or delivered unsolicited. The next major version requires it; set it to `always`, `ifPresent`, or `never` now.",
+      warnDeprecated(
+        "VALIDATE_IN_RESPONSE_TO_NOT_SET",
+        "`validateInResponseTo` is not set, so a SAML response is not matched to a request. The next major version requires this option. Set it to `always`, `ifPresent`, or `never`.",
+        "inresponseto",
       );
     }
 
     if (ctorOptions.rejectReplayedAssertions === undefined) {
-      debugLog(
-        "`rejectReplayedAssertions` is not set, so it defaults to `false`, and an assertion that `validateInResponseTo` does not tie to a request can be presented again until its timestamps expire. The next major version rejects a replayed assertion; set it to `true` now.",
+      warnDeprecated(
+        "REJECT_REPLAYED_ASSERTIONS_NOT_SET",
+        "`rejectReplayedAssertions` is not set, so an assertion can be accepted more than once. The next major version rejects a replayed assertion. Set it to `true`.",
+        "replayed-assertions",
       );
     }
 
     if (ctorOptions.idpIssuer == null) {
-      debugLog(
-        "`idpIssuer` is not set, so the issuer of a message is not checked. The next major version requires it; set it to the entity ID of the identity provider, or to `false` to choose not to check it.",
+      warnDeprecated(
+        "IDP_ISSUER_NOT_SET",
+        "`idpIssuer` is not set, so the issuer of a message is not checked. The next major version requires this option. Set it to the entity ID of the identity provider, or to `false` to not check it.",
+        "response-validation",
       );
     }
 
@@ -692,8 +618,10 @@ class SAML {
       options.validateInResponseTo !== ValidateInResponseTo.never &&
       options.cacheProvider.consumeAsync == null
     ) {
-      debugLog(
-        "`cacheProvider` has no `consumeAsync`, so a request ID is read and then removed in separate calls, and two copies of one response validated at the same moment can both be accepted. The next major version requires it; implement it to remove a key and return its value in one step.",
+      warnDeprecated(
+        "CONSUME_ASYNC",
+        "`cacheProvider` has no `consumeAsync`, so two copies of a response can both be accepted. The next major version requires it.",
+        "cache-provider",
       );
     }
 
@@ -707,18 +635,6 @@ class SAML {
 
     for (const option of ["signatureAlgorithm", "digestAlgorithm"] as const) {
       algorithms.warnIfAlgorithmNotRecognized(option, ctorOptions[option]);
-    }
-
-    if (debugLog.enabled) {
-      const { privateKey, decryptionPvk } = ctorOptions;
-      if (privateKey != null) {
-        warnIfKeyUnusable("privateKey", ["rsa", "rsa-pss"], () =>
-          privateKeyToPem(privateKey, "privateKey"),
-        );
-      }
-      if (decryptionPvk != null) {
-        warnIfKeyUnusable("decryptionPvk", ["rsa"], () => decryptionPvkToPem(decryptionPvk));
-      }
     }
 
     warnIfContactOrOrganizationInvalid(ctorOptions);
@@ -1084,7 +1000,7 @@ class SAML {
 
   /**
    * The `host` argument is unused and is removed in the next major version; call
-   * `getAuthorizeUrlAsync(RelayState, options)` instead. Passing it logs under `NODE_DEBUG=node-saml`.
+   * `getAuthorizeUrlAsync(RelayState, options)` instead. Passing it shows a warning.
    *
    * An override of this method must migrate alongside its callers: a two-argument call reaches
    * the override directly, so one written for the old signature receives `options` as `host`.
@@ -1104,7 +1020,7 @@ class SAML {
 
   /**
    * The `host` argument is unused and is removed in the next major version; call
-   * `getAuthorizeMessageAsync(RelayState, options)` instead. Passing it logs under `NODE_DEBUG=node-saml`.
+   * `getAuthorizeMessageAsync(RelayState, options)` instead. Passing it shows a warning.
    *
    * An override of this method must migrate alongside its callers: a two-argument call reaches
    * the override directly, so one written for the old signature receives `options` as `host`.
@@ -1140,7 +1056,7 @@ class SAML {
 
   /**
    * The `host` argument is unused and is removed in the next major version; call
-   * `getAuthorizeFormAsync(RelayState, options)` instead. Passing it logs under `NODE_DEBUG=node-saml`.
+   * `getAuthorizeFormAsync(RelayState, options)` instead. Passing it shows a warning.
    *
    * An override of this method must migrate alongside its callers: a two-argument call reaches
    * the override directly, so one written for the old signature receives `options` as `host`.
@@ -1462,12 +1378,7 @@ class SAML {
         }
         // An unsigned Response's Destination is not verified, so it is not read.
         if (responseVerifiedXml) {
-          warnIfDestinationIsNot(
-            "callbackUrl",
-            this.options.callbackUrl,
-            "Response",
-            verifiedDestination,
-          );
+          warnIfDestinationIsNot(this.options.callbackUrl, verifiedDestination);
         }
         return result;
       }
@@ -1497,12 +1408,7 @@ class SAML {
                 if (this.mustValidateInResponseTo(Boolean(verifiedInResponseTo))) {
                   await consumeInResponseToAsync(this.cacheProvider, verifiedInResponseTo);
                 }
-                warnIfDestinationIsNot(
-                  "callbackUrl",
-                  this.options.callbackUrl,
-                  "Response",
-                  verifiedDestination,
-                );
+                warnIfDestinationIsNot(this.options.callbackUrl, verifiedDestination);
                 return { profile: null, loggedOut: false };
               }
             }
@@ -1539,12 +1445,7 @@ class SAML {
           if (this.mustValidateInResponseTo(Boolean(verifiedInResponseTo))) {
             await consumeInResponseToAsync(this.cacheProvider, verifiedInResponseTo);
           }
-          warnIfDestinationIsNot(
-            "logoutCallbackUrl",
-            this.options.logoutCallbackUrl,
-            "LogoutResponse",
-            verifiedDestination,
-          );
+          warnIfDestinationIsNot(this.options.logoutCallbackUrl, verifiedDestination);
           return { profile: null, loggedOut: true };
         } else {
           throw new Error("Unknown SAML response message");
@@ -1611,8 +1512,8 @@ class SAML {
    * Call it with the raw query string of the request: still URL-encoded, without the leading `?`.
    * The message, its `RelayState` and its signature are all read from that string, and the
    * message has to be signed. Under `allowUnsignedRedirectLogout: true`, one with no `Signature`
-   * parameter is accepted with its contents unverified, and logs a warning under
-   * `NODE_DEBUG=node-saml`.
+   * parameter is accepted with its contents unverified, and shows a
+   * warning.
    *
    * @returns The profile of a `LogoutRequest`, or `null` for a `LogoutResponse`, and the
    *   `RelayState` that was signed with the message, or that came with an unsigned one.
@@ -1688,13 +1589,7 @@ class SAML {
     }
     const result = await this.processValidlySignedSamlLogoutAsync(doc, dom);
     if (signed) {
-      const messageName = samlMessageType === "SAMLRequest" ? "LogoutRequest" : "LogoutResponse";
-      warnIfDestinationIsNot(
-        "logoutCallbackUrl",
-        this.options.logoutCallbackUrl,
-        messageName,
-        getRootAttribute(dom, "Destination"),
-      );
+      warnIfDestinationIsNot(this.options.logoutCallbackUrl, getRootAttribute(dom, "Destination"));
     }
     return legacy ? result : { ...result, relayState: parameters.relayState };
   }
@@ -1731,9 +1626,10 @@ class SAML {
     } else {
       // Nothing here is authenticated: the issuer and the timestamps come from the same bytes
       // an attacker supplies. Accepted for compatibility until a future major version rejects it.
-      debugLog(
-        "Processing a %s over the Redirect binding with no Signature parameter. Its contents are unverified. Configure the identity provider to sign logout messages; a future major version will reject unsigned ones.",
-        container.SAMLRequest ? "SAMLRequest" : "SAMLResponse",
+      warnDeprecated(
+        "UNSIGNED_LOGOUT",
+        "An unsigned logout message was accepted over the Redirect binding. The next major version rejects it. Configure the identity provider to sign logout messages.",
+        "single-logout-slo",
       );
       return true;
     }
@@ -1782,9 +1678,10 @@ class SAML {
       !signatureAlgorithm &&
       alg !== "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384"
     ) {
-      debugLog(
-        "A Redirect-binding signature was verified under the `SigAlg` %s, which the next major version rejects. Configure the identity provider to sign with rsa-sha256, rsa-sha384 or rsa-sha512, and to name it by its XML Signature identifier, such as http://www.w3.org/2001/04/xmldsig-more#rsa-sha256.",
-        alg,
+      warnDeprecated(
+        "SIGNATURE_ALGORITHM_IDENTIFIER",
+        "A Redirect binding signature uses a `SigAlg` that the next major version rejects. Configure the identity provider to use rsa-sha256, rsa-sha384, or rsa-sha512, with its full XML Signature identifier.",
+        "configuration-option-signaturealgorithm",
       );
     }
     return verified;
@@ -1861,16 +1758,7 @@ class SAML {
     let msg;
     const nowMs = new Date().getTime();
     const profile = {} as Profile;
-    let confirmationMethods: string[] = [];
     let timelyBearerRecipients: (string | undefined)[] = [];
-    let inResponseToForWarning: string | undefined;
-    const isPendingAsync = async (requestId: string) =>
-      isRequestIdPendingAsync(
-        this.cacheProvider,
-        requestId,
-        this.options.requestIdExpirationPeriodMs,
-        nowMs,
-      );
     const doc: XMLOutput = await parseXml2JsFromString(xml);
     const parsedAssertion: XMLOutput = doc;
     const assertion: XMLOutput = doc.Assertion;
@@ -1943,22 +1831,15 @@ class SAML {
             return false;
           }
         };
-        confirmationMethods = (subjectConfirmations ?? []).map(
-          (sc) => sc.$?.Method ?? "a SubjectConfirmation with no Method",
-        );
-        const timelyBearerData = (subjectConfirmations ?? [])
+        timelyBearerRecipients = (subjectConfirmations ?? [])
           .filter(
             (sc) =>
               sc.$?.Method === "urn:oasis:names:tc:SAML:2.0:cm:bearer" && isTimelyForWarning(sc),
           )
-          .map((sc) => sc.SubjectConfirmationData[0].$);
-        timelyBearerRecipients = timelyBearerData.map((data) => data.Recipient);
+          .map((sc) => sc.SubjectConfirmationData[0].$.Recipient);
 
         if (subjectConfirmation != null) {
           confirmData = subjectConfirmation.SubjectConfirmationData[0];
-          inResponseToForWarning =
-            confirmData?.$?.InResponseTo ??
-            timelyBearerData.find((data) => data.InResponseTo)?.InResponseTo;
         }
       }
 
@@ -1989,7 +1870,14 @@ class SAML {
             if (inResponseTo && subjectInResponseTo && subjectInResponseTo != inResponseTo) {
               throw new Error("InResponseTo does not match subjectInResponseTo");
             } else if (subjectInResponseTo) {
-              if (!(await isPendingAsync(subjectInResponseTo))) {
+              let foundValidInResponseTo = false;
+              const result = await this.cacheProvider.getAsync(subjectInResponseTo);
+              if (result) {
+                const createdAt = new Date(result);
+                if (nowMs < createdAt.getTime() + this.options.requestIdExpirationPeriodMs)
+                  foundValidInResponseTo = true;
+              }
+              if (!foundValidInResponseTo) {
                 throw new Error("SubjectInResponseTo is not valid");
               }
               break getInResponseTo;
@@ -2041,12 +1929,10 @@ class SAML {
 
     const attributeStatement = assertion.AttributeStatement;
     if (attributeStatement) {
-      const attributes: { statement: XMLOutput; attribute: XMLOutput }[] = [].concat(
+      const attributes: XMLOutput[] = [].concat(
         ...attributeStatement
           .filter((statement: XMLOutput) => Array.isArray(statement.Attribute))
-          .map((statement: XMLOutput) =>
-            statement.Attribute.map((attribute: XMLOutput) => ({ statement, attribute })),
-          ),
+          .map((statement: XMLOutput) => statement.Attribute),
       );
 
       const attrValueMapper = (value: XMLObject) => {
@@ -2059,13 +1945,10 @@ class SAML {
       if (attributes.length > 0) {
         const profileAttributes: Record<string, XMLValue | XMLValue[]> = {};
 
-        attributes.forEach(({ statement, attribute }) => {
+        attributes.forEach((attribute) => {
           if (!Object.prototype.hasOwnProperty.call(attribute, "AttributeValue")) {
             if (attribute.$?.Name != null) {
-              debugLog(
-                'The SAML attribute "%s" has no AttributeValue, so it is left out of the profile and cannot be told apart from an attribute the identity provider did not send. The next major version keeps it with a null value. Code that tests the attribute with `== null`, which is true of both `undefined` and null, works with both versions.',
-                attribute.$.Name,
-              );
+              warnAttributeHasNoValue();
             }
             return;
           }
@@ -2076,25 +1959,10 @@ class SAML {
               ? attrValueMapper(attribute.AttributeValue[0])
               : attribute.AttributeValue.map(attrValueMapper);
 
-          // An empty AttributeValue is the empty string, or null when it carries xsi:nil: SAML
-          // Core 2.7.3.1.1, https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
-          const unset = attribute.AttributeValue.filter(
-            (one: XMLOutput) => attrValueMapper(one) === undefined,
-          );
-          const nulls = unset.filter((one: XMLOutput) =>
-            isXsiNil(one, [assertion, statement, attribute]),
-          );
-          if (nulls.length > 0) {
-            debugLog(
-              'The SAML attribute "%s" has an AttributeValue marked xsi:nil, which reaches the profile as `undefined`. The next major version represents it as null. Code that tests each value with `== null`, which is true of both `undefined` and null, works with both versions.',
-              name,
-            );
-          }
-          if (unset.length > nulls.length) {
-            debugLog(
-              'The SAML attribute "%s" has an empty AttributeValue, which reaches the profile as `undefined`. The next major version represents it as an empty string. Code that reads each value with `?? ""`, which turns `undefined` into an empty string, works with both versions.',
-              name,
-            );
+          if (
+            attribute.AttributeValue.some((one: XMLOutput) => attrValueMapper(one) === undefined)
+          ) {
+            warnAttributeHasNoValue();
           }
 
           profileAttributes[name] = value;
@@ -2130,28 +1998,31 @@ class SAML {
     profile.getAssertionXml = () => xml.toString();
     profile.getAssertion = () => parsedAssertion;
     profile.getSamlResponseXml = () => {
-      debugLog(
-        "Profile.getSamlResponseXml() returns the SAML response as received, which may include material no signature covered, and does not say which part was verified. Don't treat what it returns as authenticated; use getAssertionXml() or getAssertion() for the verified assertion. This accessor is removed in the next major version.",
+      warnDeprecated(
+        "GET_SAML_RESPONSE_XML",
+        "Profile.getSamlResponseXml() returns the response as received, not as verified. The next major version removes it. Use getAssertionXml() or getAssertion().",
+        "the-profile",
       );
       return samlResponseXml;
     };
 
-    warnIfNoBearerConfirmationNames(
-      this.options.callbackUrl,
-      confirmationMethods,
-      timelyBearerRecipients,
+    warnIfNoBearerConfirmationNames(this.options.callbackUrl, timelyBearerRecipients);
+    // SAML profiles §4.1.4.2 and §4.1.5: both name the request, or neither does.
+    const responseNamesRequest = Boolean(inResponseTo);
+    const assertionNamesRequest = Boolean(
+      assertion.Subject?.[0].SubjectConfirmation?.some(
+        (sc: XMLOutput) => sc.SubjectConfirmationData?.[0]?.$?.InResponseTo,
+      ),
     );
-    if (debugLog.enabled && this.options.validateInResponseTo === ValidateInResponseTo.ifPresent) {
-      // Not awaited, so that a slow cache cannot hold up a login for the sake of a warning.
-      void warnIfInResponseToWillBeRejectedAsync(
-        inResponseTo,
-        inResponseToIsVerified,
-        inResponseToForWarning,
-        isPendingAsync,
-      ).catch(() =>
-        debugLog(
-          "`cacheProvider` failed to look up the InResponseTo of the assertion, so whether the next major version accepts this login is not known.",
-        ),
+    if (
+      this.options.validateInResponseTo === ValidateInResponseTo.ifPresent &&
+      responseNamesRequest !== assertionNamesRequest &&
+      !(responseNamesRequest && inResponseToIsVerified)
+    ) {
+      warnDeprecated(
+        "IN_RESPONSE_TO",
+        "Only one of a SAML response and its assertion has an InResponseTo. The next major version can reject this login.",
+        "inresponseto-validation",
       );
     }
     return { profile, loggedOut: false };
@@ -2248,9 +2119,7 @@ class SAML {
     const verifiedDoc = await parseXml2JsFromString(verifiedXml);
     const result = await this.processValidlySignedPostRequestAsync(verifiedDoc, verifiedDom);
     warnIfDestinationIsNot(
-      "logoutCallbackUrl",
       this.options.logoutCallbackUrl,
-      "LogoutRequest",
       getRootAttribute(verifiedDom, "Destination"),
     );
     return result;

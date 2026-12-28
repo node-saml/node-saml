@@ -1,4 +1,3 @@
-import * as util from "util";
 import * as algorithms from "./algorithms";
 import {
   isValidSamlSigningOptions,
@@ -19,8 +18,7 @@ import { buildXmlBuilderObject } from "./xml";
 import { assertElement } from "./extensions";
 import { generateUniqueId as generateUniqueIdDefault, keyInfoToBase64Certificate } from "./crypto";
 import { DEFAULT_IDENTIFIER_FORMAT, DEFAULT_WANT_ASSERTIONS_SIGNED } from "./constants";
-
-const debugLog = util.debuglog("node-saml");
+import { warnDeprecated } from "./deprecation";
 
 // Declared on `EntityDescriptor`, and so in scope on every element of the metadata.
 const INHERITED_NAMESPACES = {
@@ -230,8 +228,8 @@ function assertValidOrganization(organization: unknown): void {
   });
 }
 
-// Both options are still written into the metadata as given, so what the checks find is logged and
-// not thrown. The next major version throws it.
+// Both options are still written into the metadata as given, so what the checks find is a
+// warning and not an error. The next major version throws it.
 export const warnIfContactOrOrganizationInvalid = (
   params: Pick<
     GenerateServiceProviderMetadataParams,
@@ -246,9 +244,10 @@ export const warnIfContactOrOrganizationInvalid = (
     try {
       check();
     } catch (error) {
-      debugLog(
-        "%s. The metadata is still generated from the option as given, and may not follow the SAML metadata schema. The next major version rejects this instead.",
-        (error as Error).message,
+      warnDeprecated(
+        "METADATA_OPTION",
+        `${(error as Error).message}. The metadata is still built with it, and may not be valid. The next major version rejects it.`,
+        "metadata",
       );
     }
   }
