@@ -90,12 +90,29 @@ function warnIgnoredInjectedDependencies(legacyInjectedDependencies: unknown): v
   }
 }
 
+// The cache provider also holds a record of each accepted assertion, under a key that starts with
+// this. A received InResponseTo must not reach one, or it could remove the record.
+const REPLAY_KEY_START = '["assertion",';
+
+async function removeRequestIdAsync(
+  cacheProvider: CacheProvider,
+  requestId: string,
+): Promise<void> {
+  if (!requestId.startsWith(REPLAY_KEY_START)) {
+    await cacheProvider.removeAsync(requestId);
+  }
+}
+
 // Reading the ID and then removing it lets two concurrent copies of one response both find it,
 // so a provider that can take it in one step does.
 async function consumeRequestIdAsync(
   cacheProvider: CacheProvider,
   requestId: string,
 ): Promise<string | null> {
+  if (requestId.startsWith(REPLAY_KEY_START)) {
+    return null;
+  }
+
   if (cacheProvider.consumeAsync) {
     return cacheProvider.consumeAsync(requestId);
   }
@@ -1502,7 +1519,7 @@ class SAML {
           answeredRequestIds.add(verifiedInResponseTo);
         }
         for (const requestId of answeredRequestIds) {
-          await this.cacheProvider.removeAsync(requestId);
+          await removeRequestIdAsync(this.cacheProvider, requestId);
         }
       }
       throw err;
@@ -1611,7 +1628,7 @@ class SAML {
         await this.verifyLogoutResponse(doc);
       } catch (err) {
         if (retire) {
-          await this.cacheProvider.removeAsync(signedInResponseTo);
+          await removeRequestIdAsync(this.cacheProvider, signedInResponseTo);
         }
         throw err;
       }

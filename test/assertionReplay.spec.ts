@@ -124,6 +124,32 @@ describe("rejectReplayedAssertions", function () {
     );
   });
 
+  // The first consumes the ID it names, and the second fails and retires it.
+  for (const [name, confirmations] of [
+    ["a login", undefined],
+    ["a failed login", [confirmation(instant(300000), "_another")]],
+  ] as const) {
+    it(`keeps the record of an assertion when ${name} names it in InResponseTo`, async () => {
+      const saml = newSaml({ validateInResponseTo: ValidateInResponseTo.ifPresent });
+      const copy = response();
+      const inResponseTo = JSON.stringify(["assertion", "idp", "_assertion"]).replace(
+        /"/g,
+        "&quot;",
+      );
+      const other = response({
+        inResponseTo,
+        assertionAttributes: ` ID="_other" Version="2.0" IssueInstant="${instant()}"`,
+        ...(confirmations && { confirmations: [...confirmations] }),
+      });
+
+      expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal("accepted");
+      expect(await outcome(saml.validatePostResponseAsync(other))).to.not.equal("accepted");
+      expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal(
+        "The assertion _assertion has already been received",
+      );
+    });
+  }
+
   it("rejects a second copy of a response whose assertion is encrypted", async () => {
     const assertion = sign(
       `<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_assertion" Version="2.0" IssueInstant="${instant()}">` +
