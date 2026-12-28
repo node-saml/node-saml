@@ -578,9 +578,10 @@ rejects the document.
 | `scoping`                        | —                                                                       | Contents of the `Scoping` element. See below.                                                                                                                                                                       |
 
 > **Node-SAML does not check that the IdP used the authentication context that you requested.** An IdP
-> can ignore `authnContext`, or start a login that you did not request. If you need a specific
-> context, such as multi-factor authentication, compare the one in the verified assertion with the
-> values that you accept:
+> can ignore `authnContext`, and an IdP-initiated login has no request. A user can also remove
+> `authnContext` from a request, unless the request is signed and the IdP requires the signature. If
+> you need a specific context, such as multi-factor authentication, compare the context in the
+> verified assertion with the values that you accept:
 >
 > ```javascript
 > const accepted = ["https://refeds.org/profile/mfa"]; // the values that your IdP documents
