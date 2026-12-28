@@ -66,5 +66,6 @@ export function signXmlMetadata(metadataXml: string, options: SamlSigningOptions
   );
 }
 
+// Not a regular expression, because one can be very slow on a value that is not verified yet.
 export const afterLast = (value: string, delimiter: string): string =>
   value.slice(value.lastIndexOf(delimiter) + 1);

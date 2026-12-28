@@ -1691,9 +1691,7 @@ class SAML {
       return signatureAlgorithm.verifySignature(urlString, pemFile, signature);
     }
 
-    // An identifier xml-crypto does not implement, such as rsa-sha384, is looked up among
-    // OpenSSL's digest names, case-insensitive. The name is what follows the last # of the URI.
-    // `alg` is not verified yet, so this has to stay fast for any value: no regular expression.
+    // OpenSSL has algorithms that xml-crypto does not implement, such as rsa-sha384.
     const algFromURI = afterLast(alg, "#").toLowerCase();
     const matchingAlgo = crypto.getHashes().find((hash) => hash.toLowerCase() === algFromURI);
     if (matchingAlgo === undefined) {
