@@ -1,6 +1,49 @@
 # Changelog
 
-## 5.2.0 (2026-10-26)
+## 5.3.0 (2026-12-28)
+
+### 🚀 Minor Changes
+
+- Support selecting an AuthnRequest ACS endpoint by index [#531](https://github.com/node-saml/node-saml/pull/531)
+- [**security**] Warn when `idpIssuer` is not set, and accept `false` to opt out [#542](https://github.com/node-saml/node-saml/pull/542)
+- [**security**] Check a Redirect signature before decompressing the message, and add maxRedirectMessageBytes [#525](https://github.com/node-saml/node-saml/pull/525)
+- Add allowUnsignedRedirectLogout, so a caller whose IdP doesn't sign can move off the deprecated validateRedirectAsync form [#521](https://github.com/node-saml/node-saml/pull/521)
+
+### ⚠️ Deprecations
+
+- Show deprecation warnings for everything that the next major version breaks [#550](https://github.com/node-saml/node-saml/pull/550)
+
+### 🔗 Dependencies
+
+- Update development tools with known vulnerabilities [#546](https://github.com/node-saml/node-saml/pull/546)
+- Bump undici and release-it [#523](https://github.com/node-saml/node-saml/pull/523)
+- Bump cross-spawn from 7.0.6 to 7.1.2 [#529](https://github.com/node-saml/node-saml/pull/529)
+
+### 🐛 Bug Fixes
+
+- [**security**] Prevent a crafted signature algorithm or status code from blocking the server [#552](https://github.com/node-saml/node-saml/pull/552)
+- [**security**] Apply the limit of two transforms to a `Transform` in any namespace [#553](https://github.com/node-saml/node-saml/pull/553)
+- [**security**] Prevent a received `InResponseTo` from removing the record of an accepted assertion [#551](https://github.com/node-saml/node-saml/pull/551)
+- [**security**] Keep options that a config inherits from its class, and read each option once [#532](https://github.com/node-saml/node-saml/pull/532)
+- [**security**] Escape parameter names in the POST form, and refuse ones that replace the message or its signature [#524](https://github.com/node-saml/node-saml/pull/524)
+
+### 📚 Documentation
+
+- Explain how to check the authentication context [#554](https://github.com/node-saml/node-saml/pull/554)
+- Write the documentation in simpler English [#549](https://github.com/node-saml/node-saml/pull/549)
+- Document how to use an encrypted private key [#543](https://github.com/node-saml/node-saml/pull/543)
+- Point validateSignature() callers to the SAML methods, not to paths that are going away [#522](https://github.com/node-saml/node-saml/pull/522)
+- Make the pull request and issue templates short and specific [#533](https://github.com/node-saml/node-saml/pull/533)
+- Add a security policy [#535](https://github.com/node-saml/node-saml/pull/535)
+- Make AGENTS.md about how we maintain the project, not notes on the code [#534](https://github.com/node-saml/node-saml/pull/534)
+
+### ⚙️ Technical Tasks
+
+- Enforce `as` for type assertions with ESLint [#548](https://github.com/node-saml/node-saml/pull/548)
+
+---
+
+## v5.2.0 (2026-10-26)
 
 ### 🚀 Minor Changes
 
