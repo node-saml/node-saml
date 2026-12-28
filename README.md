@@ -1067,8 +1067,8 @@ key, even if nothing uses the key.
 #### Preparing for the next major version
 
 This version still decrypts the older forms below, but the next major version does not. Node-SAML
-shows a [deprecation warning](#deprecation-warnings) **after the successful decryption** of an
-`EncryptedAssertion` or `EncryptedID` that uses one of them. The warning does not change whether
+shows a [deprecation warning](#deprecation-warnings) when it accepts an `EncryptedAssertion` that
+uses one of them, or decrypts an `EncryptedID` that does. The warning does not change whether
 Node-SAML accepts a message.
 
 - **Content encryption:** the next major version rejects `aes128-cbc`, `aes256-cbc`, and
@@ -1389,7 +1389,8 @@ this has no effect. If you already use other sections, add `node-saml` to the co
 Each line goes to stderr, and starts with `NODE-SAML` and the process ID.
 
 When `validatePostResponseAsync` rejects a response, Node-SAML logs the error. This helps if other
-code, such as a Passport `failureRedirect`, tells you only that the login failed.
+code, such as a Passport `failureRedirect`, tells you only that the login failed. It also logs which
+attributes have [no value](#attributes-with-no-value).
 
 Version 5.1.0 and earlier used the `debug` package, and you turned it on with `DEBUG=node-saml`.
 That variable no longer has any effect. Use `NODE_DEBUG=node-saml` instead.

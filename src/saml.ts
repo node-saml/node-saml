@@ -1321,7 +1321,6 @@ class SAML {
         const encryptedAssertionXml = encryptedAssertions[0].toString();
 
         const decryptedXml = await decryptXml(encryptedAssertionXml, this.options.decryptionPvk);
-        warnIfDecryptionWillFailInNextMajor(encryptedAssertions[0]);
         const decryptedDoc = await parseDomFromString(decryptedXml);
         const decryptedAssertions = xpath.selectElements(
           decryptedDoc,
@@ -1378,6 +1377,20 @@ class SAML {
         // An unsigned Response's Destination is not verified, so it is not read.
         if (responseVerifiedXml) {
           warnIfDestinationIsNot(this.options.callbackUrl, verifiedDestination);
+        }
+        if (encryptedAssertions.length === 1) {
+          warnIfDecryptionWillFailInNextMajor(encryptedAssertions[0]);
+        }
+        const responseReferences = xpath.selectElements(
+          doc,
+          "/*/*[local-name()='Signature' and namespace-uri()='http://www.w3.org/2000/09/xmldsig#']/*[local-name()='SignedInfo']/*[local-name()='Reference']",
+        );
+        if (responseReferences.length > 1) {
+          warnDeprecated(
+            "SIGNATURE_REFERENCES",
+            "The signature of a Response has more than one reference, so it is ignored. The next major version rejects the Response. Configure the identity provider to sign with one reference.",
+            "security-and-signatures",
+          );
         }
         return result;
       }

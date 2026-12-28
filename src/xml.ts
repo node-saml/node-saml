@@ -181,11 +181,6 @@ export const getVerifiedXml = (
     const refs = sig.getReferences();
 
     if (refs.length !== 1) {
-      warnDeprecated(
-        "SIGNATURE_REFERENCES",
-        "A signature does not have exactly one reference, so it is ignored. The next major version rejects the message. Configure the identity provider to sign with one reference.",
-        "security-and-signatures",
-      );
       return null;
     }
 
