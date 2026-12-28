@@ -90,8 +90,9 @@ function warnIgnoredInjectedDependencies(legacyInjectedDependencies: unknown): v
   }
 }
 
-// Request validation treats assertion replay records in the shared cache as absent.
-const REPLAY_KEY_START = '["assertion",';
+// Request validation treats assertion replay records in the shared cache as absent. Only the first
+// character is compared, because a store can ignore case or accents. No xs:ID starts with it.
+const REPLAY_KEY_START = "[";
 
 async function getRequestIdAsync(
   cacheProvider: CacheProvider,
