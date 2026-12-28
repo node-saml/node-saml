@@ -1,6 +1,8 @@
+import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as util from "util";
+import * as zlib from "zlib";
 import * as sinon from "sinon";
 import * as xmlenc from "xml-encryption";
 import { expect } from "chai";
@@ -122,6 +124,73 @@ describe("rejectReplayedAssertions", function () {
     expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal(
       "The assertion _assertion has already been received",
     );
+  });
+
+  describe("when another message names the record of an assertion in InResponseTo", () => {
+    const recordKey = JSON.stringify(["assertion", "idp", "_assertion"]).replace(/"/g, "&quot;");
+    const otherAssertion = ` ID="_other" Version="2.0" IssueInstant="${instant()}"`;
+
+    async function expectRecordKept(
+      send: (saml: SAML) => Promise<unknown>,
+      expectedOutcome: string,
+    ): Promise<void> {
+      const saml = newSaml({
+        validateInResponseTo: ValidateInResponseTo.ifPresent,
+        allowUnsignedRedirectLogout: true,
+      });
+      await saml.cacheProvider.saveAsync("_pending", instant());
+      const copy = response();
+
+      expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal("accepted");
+      expect(await outcome(send(saml))).to.equal(expectedOutcome);
+      expect(await outcome(saml.validatePostResponseAsync(copy))).to.equal(
+        "The assertion _assertion has already been received",
+      );
+    }
+
+    it("keeps the record if a Response names it", () =>
+      expectRecordKept(
+        (saml) =>
+          saml.validatePostResponseAsync(
+            response({ inResponseTo: recordKey, assertionAttributes: otherAssertion }),
+          ),
+        "InResponseTo is not valid",
+      ));
+
+    it("keeps the record if only the assertion of a failed login names it", () =>
+      expectRecordKept(
+        (saml) =>
+          saml.validatePostResponseAsync(
+            response({
+              inResponseTo: "_pending",
+              assertionAttributes: otherAssertion,
+              confirmations: [confirmation(instant(300000), recordKey)],
+            }),
+          ),
+        "InResponseTo does not match subjectInResponseTo",
+      ));
+
+    for (const signed of [true, false]) {
+      it(`keeps the record if ${signed ? "a signed" : "an unsigned"} Redirect LogoutResponse names it`, () => {
+        const logoutResponse =
+          `<samlp:LogoutResponse ${namespaces} ID="_logout" Version="2.0" IssueInstant="${instant()}" InResponseTo="${recordKey}">` +
+          `<saml:Issuer>idp</saml:Issuer>${success}</samlp:LogoutResponse>`;
+        const query = new URLSearchParams({
+          SAMLResponse: zlib.deflateRawSync(logoutResponse).toString("base64"),
+        });
+        if (signed) {
+          query.set("SigAlg", "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256");
+          query.set(
+            "Signature",
+            crypto.sign("sha256", Buffer.from(query.toString()), privateKey).toString("base64"),
+          );
+        }
+        return expectRecordKept(
+          (saml) => saml.validateRedirectAsync(query.toString()),
+          "InResponseTo is not valid",
+        );
+      });
+    }
   });
 
   it("rejects a second copy of a response whose assertion is encrypted", async () => {

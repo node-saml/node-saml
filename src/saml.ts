@@ -90,12 +90,36 @@ function warnIgnoredInjectedDependencies(legacyInjectedDependencies: unknown): v
   }
 }
 
+// Request validation treats assertion replay records in the shared cache as absent. Only the first
+// character is compared, because a store can ignore case or accents. No xs:ID starts with it.
+const REPLAY_KEY_START = "[";
+
+async function getRequestIdAsync(
+  cacheProvider: CacheProvider,
+  requestId: string,
+): Promise<string | null> {
+  return requestId.startsWith(REPLAY_KEY_START) ? null : cacheProvider.getAsync(requestId);
+}
+
+async function removeRequestIdAsync(
+  cacheProvider: CacheProvider,
+  requestId: string,
+): Promise<void> {
+  if (!requestId.startsWith(REPLAY_KEY_START)) {
+    await cacheProvider.removeAsync(requestId);
+  }
+}
+
 // Reading the ID and then removing it lets two concurrent copies of one response both find it,
 // so a provider that can take it in one step does.
 async function consumeRequestIdAsync(
   cacheProvider: CacheProvider,
   requestId: string,
 ): Promise<string | null> {
+  if (requestId.startsWith(REPLAY_KEY_START)) {
+    return null;
+  }
+
   if (cacheProvider.consumeAsync) {
     return cacheProvider.consumeAsync(requestId);
   }
@@ -1502,7 +1526,7 @@ class SAML {
           answeredRequestIds.add(verifiedInResponseTo);
         }
         for (const requestId of answeredRequestIds) {
-          await this.cacheProvider.removeAsync(requestId);
+          await removeRequestIdAsync(this.cacheProvider, requestId);
         }
       }
       throw err;
@@ -1517,7 +1541,7 @@ class SAML {
   protected async validateInResponseTo(inResponseTo: string | null): Promise<void> {
     if (this.mustValidateInResponseTo(Boolean(inResponseTo))) {
       if (inResponseTo) {
-        const result = await this.cacheProvider.getAsync(inResponseTo);
+        const result = await getRequestIdAsync(this.cacheProvider, inResponseTo);
         if (!result) throw new Error("InResponseTo is not valid");
         return;
       } else {
@@ -1611,7 +1635,7 @@ class SAML {
         await this.verifyLogoutResponse(doc);
       } catch (err) {
         if (retire) {
-          await this.cacheProvider.removeAsync(signedInResponseTo);
+          await removeRequestIdAsync(this.cacheProvider, signedInResponseTo);
         }
         throw err;
       }
@@ -1908,7 +1932,7 @@ class SAML {
               throw new Error("InResponseTo does not match subjectInResponseTo");
             } else if (subjectInResponseTo) {
               let foundValidInResponseTo = false;
-              const result = await this.cacheProvider.getAsync(subjectInResponseTo);
+              const result = await getRequestIdAsync(this.cacheProvider, subjectInResponseTo);
               if (result) {
                 const createdAt = new Date(result);
                 if (nowMs < createdAt.getTime() + this.options.requestIdExpirationPeriodMs)
