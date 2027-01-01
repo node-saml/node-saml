@@ -39,6 +39,10 @@ security-relevant. When goals conflict, this is the order:
 - Run `npm test && npm run lint` before calling work done. Report what you ran and what you didn't.
 - Fill in the pull request template. Say what changes for existing callers, and whether that makes
   it a patch, minor, or major.
+- Write a pull request or an issue for someone who was not there. Leave out how you got to the
+  change, what you will do next, and notes for the maintainer.
+- We fix only the latest major version, so don't propose a backport. Someone who needs one can
+  contribute it, as `SECURITY.md` describes.
 - Don't edit what is generated: `lib/` by the build, and `CHANGELOG.md` from merged pull requests.
 
 ## Security
@@ -88,7 +92,8 @@ of them, and development tooling on every version CI runs.
 Removing a deprecated API is part of the work, not a someday:
 
 1. Make sure callers can move to the replacement within the current major.
-2. Mark the old API `@deprecated`, naming the replacement and the reason in one line.
+2. Mark the old API `@deprecated`, naming the replacement and the reason in one line. Warn at runtime
+   too where that is possible, because a JavaScript caller does not see the tag.
 3. Show the migration in `README.md`, in code.
 4. Keep it working and tested until the next major, then remove it.
 
@@ -122,8 +127,8 @@ don't need prose that goes stale.
 - Cite the SAML specification where the code implements it, by section and URL; don't quote it. Link an
   issue only for an edge case that someone might otherwise "fix".
 - In tests, the `it()` name is usually the whole comment.
-- Write `README.md`, `SECURITY.md`, and the templates for readers whose first language is not English.
-  Use short, active sentences with one idea each, and one term for each concept. Don't use idioms or
-  contractions there.
+- Write `README.md`, `SECURITY.md`, the templates, pull requests, issues, and comments on them for
+  readers whose first language is not English. Use short, active sentences with one idea each, and
+  one term for each concept. Don't use idioms or contractions there.
 - `/** */` is for exported API, and documents its contract: parameters, results, what throws, and
   what is deprecated.
