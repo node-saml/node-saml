@@ -7,19 +7,29 @@ request that backports it after the fix is public.
 
 ## Reporting a vulnerability
 
-[Report it privately](https://github.com/node-saml/node-saml/security/advisories/new). Do not open a public
-issue or pull request.
+Do not open a public issue or pull request. Find the library that has the problem, and report it
+privately to that project only:
+
+- [node-saml](https://github.com/node-saml/node-saml/security/advisories/new): how a SAML message is
+  created, read, or validated.
+- [xml-crypto](https://github.com/node-saml/xml-crypto/security/advisories/new): how an XML
+  signature is created or checked.
+- [passport-saml](https://github.com/node-saml/passport-saml/security/advisories/new): how the
+  strategy handles a request, a user, a session, or its own options.
+- Any other library: follow the security policy of that project. It is best to fix a problem in the
+  library that has it, because then everyone who uses that library gets the fix.
 
 Keep the report short. Describe one vulnerability in each report, and include:
 
 - the version that you tested (test the latest release first)
-- the smallest code, options, and SAML message that show the problem, after you run them yourself
+- the smallest code, options, and SAML message that show the problem
 - what an attacker gains, and what they need first, such as a message with a valid signature
 
-Remove private keys and personal data.
+Run the code yourself before you send the report. Use a test account and test keys. Do not send
+private keys, personal data, or the SAML message of a real user.
 
 ## Denial of service
 
-Report it privately only if a few small requests, without a valid signature, can crash or hang the
-server. Open a normal issue for anything else that is slow or uses too much memory. Your
-application must limit the size and rate of requests.
+Report it privately if a few small requests can crash or hang the server, even if they need a message
+with a valid signature. Open a public issue for any other performance problem. Your application must
+limit the size and rate of requests.
