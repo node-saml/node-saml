@@ -1,5 +1,6 @@
 import * as algorithms from "./algorithms";
 import {
+  NodeSamlError,
   isValidSamlSigningOptions,
   ServiceMetadataXML,
   XMLObject,
@@ -297,7 +298,7 @@ export const buildServiceProviderMetadata = (
 
   if (decryptionPvk != null) {
     if (!decryptionCert) {
-      throw new Error(
+      throw new NodeSamlError(
         "Missing decryptionCert while generating metadata for decrypting service provider",
       );
     }
@@ -307,7 +308,7 @@ export const buildServiceProviderMetadata = (
 
   if (privateKey != null) {
     if (!publicCerts) {
-      throw new Error(
+      throw new NodeSamlError(
         "Missing publicCert while generating metadata for signing service provider messages",
       );
     }

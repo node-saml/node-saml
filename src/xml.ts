@@ -8,6 +8,7 @@ import * as xmlbuilder from "xmlbuilder";
 import { select, SelectReturnType } from "xpath";
 import * as algorithms from "./algorithms";
 import {
+  NodeSamlError,
   isValidSamlSigningOptions,
   NameID,
   SamlSigningOptions,
@@ -28,7 +29,7 @@ const selectXPath = <T extends Node>(
 ): Array<T> => {
   const result = select(xpath, node);
   if (!guard(result)) {
-    throw new Error("Invalid xpath return type");
+    throw new NodeSamlError("Invalid xpath return type");
   }
   return result;
 };
@@ -154,7 +155,7 @@ const rejectTooManyTransforms = (signature: Element): void => {
     "./*[local-name(.)='SignedInfo']/*[local-name(.)='Reference']/*[local-name(.)='Transforms']/*[local-name(.)='Transform']",
   );
   if (transforms.length > 2) {
-    throw new Error("Invalid signature, too many transforms");
+    throw new NodeSamlError("Invalid signature, too many transforms");
   }
 };
 
@@ -182,7 +183,7 @@ export const getVerifiedXml = (
   }
 
   if (signatures.length > 1) {
-    throw new Error("Too many signatures found for this element");
+    throw new NodeSamlError("Too many signatures found for this element");
   }
 
   const signature = signatures[0];
@@ -210,7 +211,7 @@ export const getVerifiedXml = (
     // For an ID of "foo" the reference URI must be "#foo"; a bare "foo" names another resource.
     // SAML core 5.4.2: https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf
     if (!refUri.startsWith("#")) {
-      throw new Error("Invalid signature: reference URI is not a same-document reference");
+      throw new NodeSamlError("Invalid signature: reference URI is not a same-document reference");
     }
 
     const refId = refUri.substring(1);
@@ -218,7 +219,9 @@ export const getVerifiedXml = (
     assertRequired(refId, "signature reference uri not found");
     // prevent XPath injection
     if (refId.includes("'") || refId.includes('"')) {
-      throw new Error("ref URI included quote character ' or \". Not a valid ID, and not allowed");
+      throw new NodeSamlError(
+        "ref URI included quote character ' or \". Not a valid ID, and not allowed",
+      );
     }
 
     const totalReferencedNodes = xpath.selectElements(
@@ -227,11 +230,13 @@ export const getVerifiedXml = (
     );
 
     if (totalReferencedNodes.length !== 1) {
-      throw new Error("Invalid signature: ID cannot refer to more than one element");
+      throw new NodeSamlError("Invalid signature: ID cannot refer to more than one element");
     }
 
     if (totalReferencedNodes[0] !== signature.parentNode) {
-      throw new Error("Invalid signature: Referenced node does not refer to its parent element");
+      throw new NodeSamlError(
+        "Invalid signature: Referenced node does not refer to its parent element",
+      );
     }
 
     // actual cryptographic verification
@@ -341,10 +346,11 @@ export const signXml = (
     "http://www.w3.org/2001/10/xml-exc-c14n#",
   ];
 
-  if (!xml) throw new Error("samlMessage is required");
-  if (!location) throw new Error("location is required");
-  if (!options) throw new Error("options is required");
-  if (!isValidSamlSigningOptions(options)) throw new Error("options.privateKey is required");
+  if (!xml) throw new NodeSamlError("samlMessage is required");
+  if (!location) throw new NodeSamlError("location is required");
+  if (!options) throw new NodeSamlError("options is required");
+  if (!isValidSamlSigningOptions(options))
+    throw new NodeSamlError("options.privateKey is required");
 
   const transforms = options.xmlSignatureTransforms ?? defaultTransforms;
   const sig = new xmlCrypto.SignedXml();
@@ -375,7 +381,7 @@ export const signXml = (
 export const parseDomFromString = (xml: string): Promise<Document> => {
   return new Promise(function (resolve, reject) {
     function errHandler(msg: string) {
-      return reject(new Error(msg));
+      return reject(new NodeSamlError(msg));
     }
 
     const dom = new xmldom.DOMParser({
@@ -391,7 +397,7 @@ export const parseDomFromString = (xml: string): Promise<Document> => {
     }).parseFromString(xml, "text/xml");
 
     if (!Object.prototype.hasOwnProperty.call(dom, "documentElement")) {
-      return reject(new Error("Not a valid XML document"));
+      return reject(new NodeSamlError("Not a valid XML document"));
     }
 
     return resolve(dom);
@@ -437,7 +443,7 @@ export const getNameIdAsync = async (
   );
 
   if (nameIds.length + encryptedIds.length > 1) {
-    throw new Error("Invalid LogoutRequest: multiple ID elements");
+    throw new NodeSamlError("Invalid LogoutRequest: multiple ID elements");
   }
   if (nameIds.length === 1) {
     return promiseWithNameId(nameIds[0]);
@@ -454,7 +460,7 @@ export const getNameIdAsync = async (
     );
 
     if (encryptedData.length !== 1) {
-      throw new Error("Invalid LogoutRequest: no EncryptedData element found");
+      throw new NodeSamlError("Invalid LogoutRequest: no EncryptedData element found");
     }
     const encryptedDataXml = encryptedData[0].toString();
 
@@ -463,9 +469,9 @@ export const getNameIdAsync = async (
     const decryptedDoc = await parseDomFromString(decryptedXml);
     const decryptedIds = xpath.selectElements(decryptedDoc, "/*[local-name()='NameID']");
     if (decryptedIds.length !== 1) {
-      throw new Error("Invalid EncryptedData content");
+      throw new NodeSamlError("Invalid EncryptedData content");
     }
     return await promiseWithNameId(decryptedIds[0]);
   }
-  throw new Error("Missing SAML NameID");
+  throw new NodeSamlError("Missing SAML NameID");
 };

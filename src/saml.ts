@@ -20,6 +20,7 @@ import {
 import { readOptions } from "./options";
 import { signAuthnRequestPost } from "./saml-post-signing";
 import {
+  NodeSamlError,
   AudienceRestrictionXML,
   AuthOptions,
   AuthorizeRequestXML,
@@ -134,7 +135,7 @@ async function consumeInResponseToAsync(
   inResponseTo: string | null,
 ): Promise<void> {
   if (inResponseTo != null && (await consumeRequestIdAsync(cacheProvider, inResponseTo)) == null) {
-    throw new Error("InResponseTo is not valid");
+    throw new NodeSamlError("InResponseTo is not valid");
   }
 }
 
@@ -146,7 +147,9 @@ function assertResponseInResponseToCanAnswer(
   inResponseToIsVerified: boolean,
 ): void {
   if (!inResponseToIsVerified && validateInResponseTo === ValidateInResponseTo.always) {
-    throw new Error("SubjectInResponseTo is missing and the Response's InResponseTo is not signed");
+    throw new NodeSamlError(
+      "SubjectInResponseTo is missing and the Response's InResponseTo is not signed",
+    );
   }
 }
 
@@ -158,7 +161,9 @@ function getRootAttribute(dom: Document, name: string): string | null {
 // SAML core §2.3.3 and §3.2.1-2 allow one; with more, the order would pick the issuer.
 function assertOneIssuer(issuers: (string | null | undefined)[]): void {
   if (issuers.length > 1) {
-    throw new Error(`Expected one SAML issuer, received ${issuers.length}: ${issuers.join(", ")}`);
+    throw new NodeSamlError(
+      `Expected one SAML issuer, received ${issuers.length}: ${issuers.join(", ")}`,
+    );
   }
 }
 
@@ -267,7 +272,7 @@ function assertionAcceptedUntilMs(
   return limitsMs.length === 0 ? null : Math.min(...limitsMs) + acceptedClockSkewMs;
 }
 
-class ReplayedAssertionError extends Error {}
+class ReplayedAssertionError extends NodeSamlError {}
 
 // SAML profiles §4.1.4.5: the SP remembers the ID of each assertion it accepts for as long as that
 // assertion would be valid. It is recorded before the checks that can still reject the assertion, so
@@ -278,7 +283,7 @@ async function recordAssertionAsync(assertionXml: string, options: SamlOptions):
   const assertion: XMLOutput = doc.Assertion;
   const id = assertion.$?.ID;
   if (id == null) {
-    throw new Error("The assertion has no ID, so it cannot be checked for replay");
+    throw new NodeSamlError("The assertion has no ID, so it cannot be checked for replay");
   }
   const acceptedUntilMs = assertionAcceptedUntilMs(
     assertion,
@@ -286,7 +291,7 @@ async function recordAssertionAsync(assertionXml: string, options: SamlOptions):
     options.acceptedClockSkewMs,
   );
   if (acceptedUntilMs == null) {
-    throw new Error(
+    throw new NodeSamlError(
       "The assertion has no NotOnOrAfter, so it would be accepted for ever and cannot be checked for replay",
     );
   }
@@ -346,7 +351,7 @@ function readRedirectParameters(originalQuery: string): RedirectParameters {
     if (!redirectParameterNames.includes(name)) continue;
     // The signature covers one parameter of each name, and nothing says which of two that is.
     if (parameters.has(name)) {
-      throw new Error(`The query string has more than one ${name} parameter`);
+      throw new NodeSamlError(`The query string has more than one ${name} parameter`);
     }
     const value = decodeQueryComponent(token.slice(encodedName.length + 1));
     parameters.set(name, { token, value });
@@ -355,11 +360,11 @@ function readRedirectParameters(originalQuery: string): RedirectParameters {
   const request = parameters.get("SAMLRequest");
   const response = parameters.get("SAMLResponse");
   if (request && response) {
-    throw new Error("The query string has both a SAMLRequest and a SAMLResponse parameter");
+    throw new NodeSamlError("The query string has both a SAMLRequest and a SAMLResponse parameter");
   }
   const message = request ?? response;
   if (!message) {
-    throw new Error("The query string has no SAMLRequest or SAMLResponse parameter");
+    throw new NodeSamlError("The query string has no SAMLRequest or SAMLResponse parameter");
   }
   const relayState = parameters.get("RelayState");
   const signature = parameters.get("Signature");
@@ -368,7 +373,7 @@ function readRedirectParameters(originalQuery: string): RedirectParameters {
   let signed: RedirectParameters["signed"];
   if (signature) {
     if (!sigAlg) {
-      throw new Error("The query string has a Signature parameter but no SigAlg parameter");
+      throw new NodeSamlError("The query string has a Signature parameter but no SigAlg parameter");
     }
     const covered = relayState ? [message, relayState, sigAlg] : [message, sigAlg];
     signed = {
@@ -410,13 +415,13 @@ function readRedirectParametersBeside(
   }
 
   if (bracketed.length > 0) {
-    throw new Error(`The query string has a ${bracketed[0]} parameter in bracket notation`);
+    throw new NodeSamlError(`The query string has a ${bracketed[0]} parameter in bracket notation`);
   }
   const parameters = readRedirectParameters(originalQuery);
   // This form returns no RelayState, so the caller's is the one in `container`, and how its
   // parser was set to split or nest the query string is not known here.
   if (container.RelayState != null && container.RelayState !== parameters.relayState) {
-    throw new Error("The parsed query has a RelayState that the query string does not");
+    throw new NodeSamlError("The parsed query has a RelayState that the query string does not");
   }
   return parameters;
 }
@@ -435,7 +440,7 @@ function resolveRedirectArguments(
     // SAML profiles 4.4.4: https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf
     // Not in `hasValidSignatureForRedirect`, which an override can replace.
     if (!signed && allowUnsigned !== true) {
-      throw new Error("The query string has no Signature parameter");
+      throw new NodeSamlError("The query string has no Signature parameter");
     }
     // An override of `hasValidSignatureForRedirect` is still handed a parse to read.
     const container: ParsedQs = { [samlMessageType]: samlMessage };
@@ -457,7 +462,7 @@ function resolveRedirectArguments(
   );
   const parameters = readRedirectParametersBeside(originalQueryOrContainer, legacyOriginalQuery);
   if (!parameters.signed && allowUnsigned === false) {
-    throw new Error("The query string has no Signature parameter");
+    throw new NodeSamlError("The query string has no Signature parameter");
   }
   return {
     container: originalQueryOrContainer,
@@ -975,7 +980,7 @@ class SAML {
         target = new URL(this.options.logoutUrl);
       }
     } else if (operation !== "authorize") {
-      throw new Error("Unknown operation: " + operation);
+      throw new NodeSamlError("Unknown operation: " + operation);
     }
 
     const samlMessage: querystring.ParsedUrlQuery = request
@@ -996,7 +1001,7 @@ class SAML {
     }
     if (isValidSamlSigningOptions(this.options)) {
       if (!this.options.entryPoint) {
-        throw new Error('"entryPoint" config parameter is required for signed messages');
+        throw new NodeSamlError('"entryPoint" config parameter is required for signed messages');
       }
 
       // sets .SigAlg and .Signature
@@ -1258,7 +1263,7 @@ class SAML {
         const decryptedDoc = await parseDomFromString(decryptedXml);
         const decryptedAssertion = decryptedDoc.documentElement;
         if (decryptedAssertion.localName !== "Assertion") {
-          throw new Error("Invalid EncryptedAssertion content");
+          throw new NodeSamlError("Invalid EncryptedAssertion content");
         }
 
         return decryptedAssertion.toString();
@@ -1324,7 +1329,7 @@ class SAML {
       }
 
       if (this.options.wantAuthnResponseSigned === true && validSignature === false) {
-        throw new Error("Invalid document signature");
+        throw new NodeSamlError("Invalid document signature");
       }
 
       const assertions = xpath.selectElements(
@@ -1339,14 +1344,14 @@ class SAML {
       if (assertions.length + encryptedAssertions.length > 1) {
         // There's no reason I know of that we want to handle multiple assertions, and it seems like a
         //   potential risk vector for signature scope issues, so treat this as an invalid signature
-        throw new Error("Invalid signature: multiple assertions");
+        throw new NodeSamlError("Invalid signature: multiple assertions");
       }
 
       if (assertions.length == 1) {
         if (this.options.wantAssertionsSigned || !validSignature) {
           assertionVerifiedXml = getVerifiedXml(xml, assertions[0], pemFiles);
           if (!assertionVerifiedXml) {
-            throw new Error("Invalid signature");
+            throw new NodeSamlError("Invalid signature");
           }
         }
       }
@@ -1362,7 +1367,8 @@ class SAML {
           decryptedDoc,
           "/*[local-name()='Assertion']",
         );
-        if (decryptedAssertions.length != 1) throw new Error("Invalid EncryptedAssertion content");
+        if (decryptedAssertions.length != 1)
+          throw new NodeSamlError("Invalid EncryptedAssertion content");
 
         if (this.options.wantAssertionsSigned || !validSignature) {
           decryptedAssertionVerifiedXml = getVerifiedXml(
@@ -1371,7 +1377,7 @@ class SAML {
             pemFiles,
           );
           if (decryptedAssertionVerifiedXml == null) {
-            throw new Error("Invalid signature from encrypted assertion");
+            throw new NodeSamlError("Invalid signature from encrypted assertion");
           }
         }
       }
@@ -1387,7 +1393,7 @@ class SAML {
         const signedAssertion = await this.getSignedAssertion(verifiedXml);
 
         if (signedAssertion == null) {
-          throw new Error("Cannot obtain assertion from signed data");
+          throw new NodeSamlError("Cannot obtain assertion from signed data");
         }
         verifiedAssertionXml = signedAssertion;
         if (this.options.rejectReplayedAssertions) {
@@ -1451,7 +1457,7 @@ class SAML {
                 nestedStatusCode[0].$?.Value === "urn:oasis:names:tc:SAML:2.0:status:NoPassive"
               ) {
                 if (!validSignature) {
-                  throw new Error("Invalid signature: NoPassive");
+                  throw new NodeSamlError("Invalid signature: NoPassive");
                 }
                 if (this.mustValidateInResponseTo(Boolean(verifiedInResponseTo))) {
                   await consumeInResponseToAsync(this.cacheProvider, verifiedInResponseTo);
@@ -1488,10 +1494,10 @@ class SAML {
             }
           }
         }
-        throw new Error("Missing SAML assertion");
+        throw new NodeSamlError("Missing SAML assertion");
       } else {
         if (!validSignature) {
-          throw new Error("Invalid signature: No response found");
+          throw new NodeSamlError("Invalid signature: No response found");
         }
         const logoutResponse = xmljsDoc.LogoutResponse;
         if (logoutResponse) {
@@ -1506,7 +1512,7 @@ class SAML {
           );
           return { profile: null, loggedOut: true };
         } else {
-          throw new Error("Unknown SAML response message");
+          throw new NodeSamlError("Unknown SAML response message");
         }
       }
     } catch (err) {
@@ -1544,10 +1550,10 @@ class SAML {
     if (this.mustValidateInResponseTo(Boolean(inResponseTo))) {
       if (inResponseTo) {
         const result = await getRequestIdAsync(this.cacheProvider, inResponseTo);
-        if (!result) throw new Error("InResponseTo is not valid");
+        if (!result) throw new NodeSamlError("InResponseTo is not valid");
         return;
       } else {
-        throw new Error("InResponseTo is missing from response");
+        throw new NodeSamlError("InResponseTo is missing from response");
       }
     }
   }
@@ -1617,7 +1623,7 @@ class SAML {
         maxRedirectMessageBytes !== undefined &&
         (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE"
       ) {
-        throw new Error(
+        throw new NodeSamlError(
           `The message is larger than maxRedirectMessageBytes (${maxRedirectMessageBytes})`,
         );
       }
@@ -1676,7 +1682,7 @@ class SAML {
     if (container.Signature != null || queryParameterNames(originalQuery).includes("Signature")) {
       const { signed } = readRedirectParameters(originalQuery);
       if (!signed) {
-        throw new Error("The query string has no Signature parameter");
+        throw new NodeSamlError("The query string has no Signature parameter");
       }
 
       const pemFiles = await this.getKeyInfosAsPem();
@@ -1689,7 +1695,7 @@ class SAML {
         );
       });
       if (!hasValidQuerySignature) {
-        throw new Error("Invalid query signature");
+        throw new NodeSamlError("Invalid query signature");
       }
     } else {
       // Nothing here is authenticated: the issuer and the timestamps come from the same bytes
@@ -1719,7 +1725,7 @@ class SAML {
     const algFromURI = afterLast(alg, "#").toLowerCase();
     const matchingAlgo = crypto.getHashes().find((hash) => hash.toLowerCase() === algFromURI);
     if (matchingAlgo === undefined) {
-      throw new Error(alg + " is not supported");
+      throw new NodeSamlError(alg + " is not supported");
     }
 
     const verifier = crypto.createVerify(matchingAlgo);
@@ -1768,7 +1774,7 @@ class SAML {
   protected async verifyLogoutResponse(doc: XMLOutput): Promise<void> {
     const statusCode = doc.LogoutResponse.Status?.[0].StatusCode?.[0].$?.Value;
     if (statusCode !== "urn:oasis:names:tc:SAML:2.0:status:Success")
-      throw new Error("Bad status code: " + statusCode);
+      throw new NodeSamlError("Bad status code: " + statusCode);
 
     this.verifyIssuer(doc.LogoutResponse);
     return this.validateInResponseTo(doc.LogoutResponse.$.InResponseTo ?? null);
@@ -1785,14 +1791,14 @@ class SAML {
       const issuer = samlMessage.Issuer;
       if (issuer) {
         if (issuer[0]._ !== this.options.idpIssuer)
-          throw new Error(
+          throw new NodeSamlError(
             "Unknown SAML issuer. Expected: " +
               this.options.idpIssuer +
               " Received: " +
               issuer[0]._,
           );
       } else {
-        throw new Error("Missing SAML issuer");
+        throw new NodeSamlError("Missing SAML issuer");
       }
     }
   }
@@ -1900,7 +1906,7 @@ class SAML {
       // The confirmation window bounds delivery of the assertion whether or not InResponseTo is
       // validated (SAML Profiles §4.1.4.3).
       if (subjectConfirmations != null && subjectConfirmation == null) {
-        throw new Error(
+        throw new NodeSamlError(
           "No valid subject confirmation found among those available in the SAML assertion",
         );
       }
@@ -1922,7 +1928,7 @@ class SAML {
             const subjectInResponseTo = confirmData.$.InResponseTo;
 
             if (inResponseTo && subjectInResponseTo && subjectInResponseTo != inResponseTo) {
-              throw new Error("InResponseTo does not match subjectInResponseTo");
+              throw new NodeSamlError("InResponseTo does not match subjectInResponseTo");
             } else if (subjectInResponseTo) {
               let foundValidInResponseTo = false;
               const result = await getRequestIdAsync(this.cacheProvider, subjectInResponseTo);
@@ -1932,7 +1938,7 @@ class SAML {
                   foundValidInResponseTo = true;
               }
               if (!foundValidInResponseTo) {
-                throw new Error("SubjectInResponseTo is not valid");
+                throw new NodeSamlError("SubjectInResponseTo is not valid");
               }
               break getInResponseTo;
             }
@@ -1956,7 +1962,7 @@ class SAML {
     const conditions = assertion.Conditions ? assertion.Conditions[0] : null;
     if (assertion.Conditions && assertion.Conditions.length > 1) {
       msg = "Unable to process multiple conditions in SAML assertion";
-      throw new Error(msg);
+      throw new NodeSamlError(msg);
     }
     if (conditions && conditions.$) {
       const maxTimeLimitMs = this.calcMaxAgeAssertionTime(
@@ -2105,16 +2111,16 @@ class SAML {
     if (notBefore) {
       const notBeforeMs = dateStringToTimestamp(notBefore, "NotBefore");
       if (nowMs + this.options.acceptedClockSkewMs < notBeforeMs)
-        return new Error("SAML assertion not yet valid");
+        return new NodeSamlError("SAML assertion not yet valid");
     }
     if (notOnOrAfter) {
       const notOnOrAfterMs = dateStringToTimestamp(notOnOrAfter, "NotOnOrAfter");
       if (nowMs - this.options.acceptedClockSkewMs >= notOnOrAfterMs)
-        return new Error("SAML assertion expired: clocks skewed too much");
+        return new NodeSamlError("SAML assertion expired: clocks skewed too much");
     }
     if (maxTimeLimitMs != null) {
       if (nowMs - this.options.acceptedClockSkewMs >= maxTimeLimitMs)
-        return new Error("SAML assertion expired: assertion too old");
+        return new NodeSamlError("SAML assertion expired: assertion too old");
     }
 
     return null;
@@ -2130,15 +2136,15 @@ class SAML {
     audienceRestrictions: AudienceRestrictionXML[],
   ): Error | null {
     if (!audienceRestrictions || audienceRestrictions.length < 1) {
-      return new Error("SAML assertion has no AudienceRestriction");
+      return new NodeSamlError("SAML assertion has no AudienceRestriction");
     }
     const errors = audienceRestrictions
       .map((restriction) => {
         if (!restriction.Audience || !restriction.Audience[0] || !restriction.Audience[0]._) {
-          return new Error("SAML assertion AudienceRestriction has no Audience value");
+          return new NodeSamlError("SAML assertion AudienceRestriction has no Audience value");
         }
         if (restriction.Audience.every((audience) => audience._ !== expectedAudience)) {
-          return new Error(
+          return new NodeSamlError(
             "SAML assertion audience mismatch. Expected: " +
               expectedAudience +
               " Received: " +
@@ -2174,7 +2180,7 @@ class SAML {
     const pemFiles = await this.getKeyInfosAsPem();
     const verifiedXml = getVerifiedXml(xml, receivedDom.documentElement, pemFiles);
     if (verifiedXml == null) {
-      throw new Error("Invalid signature on documentElement");
+      throw new NodeSamlError("Invalid signature on documentElement");
     }
     const verifiedDom = await parseDomFromString(verifiedXml);
     const verifiedDoc = await parseXml2JsFromString(verifiedXml);
@@ -2204,13 +2210,13 @@ class SAML {
       if (request.$.ID) {
         profile.ID = request.$.ID;
       } else {
-        throw new Error("Missing SAML LogoutRequest ID");
+        throw new NodeSamlError("Missing SAML LogoutRequest ID");
       }
       const issuer = request.Issuer;
       if (issuer && issuer[0]._) {
         profile.issuer = issuer[0]._;
       } else {
-        throw new Error("Missing SAML issuer");
+        throw new NodeSamlError("Missing SAML issuer");
       }
       const nameID = await getNameIdAsync(dom, this.options.decryptionPvk ?? null);
       if (nameID.value) {
@@ -2219,7 +2225,7 @@ class SAML {
           profile.nameIDFormat = nameID.format;
         }
       } else {
-        throw new Error("Missing SAML NameID");
+        throw new NodeSamlError("Missing SAML NameID");
       }
       const sessionIndex = request.SessionIndex;
       if (sessionIndex) {
@@ -2227,7 +2233,7 @@ class SAML {
       }
       return { profile, loggedOut: true };
     } else {
-      throw new Error("Unknown SAML request message");
+      throw new NodeSamlError("Unknown SAML request message");
     }
   }
 
@@ -2249,7 +2255,7 @@ class SAML {
     } else if (request) {
       return await this.processValidlySignedPostRequestAsync(doc, dom);
     } else {
-      throw new Error("Unknown SAML response message");
+      throw new NodeSamlError("Unknown SAML response message");
     }
   }
 
