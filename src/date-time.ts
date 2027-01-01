@@ -1,3 +1,5 @@
+import { NodeSamlError } from "./types";
+
 /**
  * Return the current time in ISO format.
  */
@@ -17,7 +19,7 @@ export const dateStringToTimestamp = (dateString: string, label: string): number
   const dateMs = Date.parse(dateString);
 
   if (isNaN(dateMs)) {
-    throw new Error(`Error parsing ${label}: '${dateString}' is not a valid date`);
+    throw new NodeSamlError(`Error parsing ${label}: '${dateString}' is not a valid date`);
   }
 
   return dateMs;

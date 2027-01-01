@@ -116,7 +116,7 @@ In TypeScript, the constructor takes a `SamlConstructorConfig`. It accepts any `
 also `idpIssuer: false`. `saml.options` is a `SamlOptions`. The package root exports these three
 types, and every other type that the API uses:
 
-- `Profile`, `AuthOptions`, `MandatorySamlOptions`, and `SamlStatusError`
+- `Profile`, `AuthOptions`, `MandatorySamlOptions`, `NodeSamlError`, and `SamlStatusError`
 - `CacheProvider`, `CacheItem`, `InMemoryCacheProvider`, and its `CacheProviderOptions`
 - `ValidateInResponseTo`, `RacComparison`, `SignatureAlgorithm`, and `SamlSigningOptions`
 - `SamlScopingConfig`, `SamlIDPListConfig`, `SamlIDPEntryConfig`, and `IdpCertCallback`
@@ -224,6 +224,9 @@ app.post("/login/callback", express.urlencoded({ extended: false }), async (req,
 
 `validatePostResponseAsync` rejects with an `Error` if a check fails. The message says what failed,
 such as an invalid signature, a wrong audience, an expired assertion, or a missing decryption key.
+Most of these errors are a `NodeSamlError`, so you can use `instanceof` to tell them from the errors
+of your own code. Some are not, such as an error from a dependency or from your cache provider. Treat
+every rejection as a failed login, whatever its class is.
 The method returns nothing from a document that did not verify. If other code hides the message from
 you, set `NODE_DEBUG=node-saml` to log it. See [Troubleshooting](#troubleshooting).
 
@@ -239,8 +242,8 @@ In two cases, the method succeeds without a `profile`:
   this when you set `passive`, but Node-SAML does not check that option here.
 
 For any other `Response` with a status that is not `Success`, the method rejects with a
-`SamlStatusError`. Its `xmlStatus` property contains the `Status` element as XML, so you can show
-the IdP's reason to the user.
+`SamlStatusError`, which is a `NodeSamlError`. Its `xmlStatus` property contains the `Status` element
+as XML, so you can show the IdP's reason to the user.
 
 Node-SAML checks the signature first. Many IdPs do not sign their error responses. With the default
 `wantAuthnResponseSigned: true`, Node-SAML rejects such a response because it has no signature, and

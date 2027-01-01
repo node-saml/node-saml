@@ -474,7 +474,13 @@ export interface Profile {
   [attributeName: string]: unknown; // arbitrary `AttributeValue`s
 }
 
-export class SamlStatusError extends Error {
+/**
+ * The base class of the errors that this library throws when it rejects a message or cannot complete
+ * an operation. Most invalid arguments and options are a `TypeError` instead.
+ */
+export class NodeSamlError extends Error {}
+
+export class SamlStatusError extends NodeSamlError {
   constructor(
     message: string,
     public readonly xmlStatus: string,
